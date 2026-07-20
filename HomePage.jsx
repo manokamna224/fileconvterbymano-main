@@ -190,8 +190,10 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
       {/* ══ ABOUT ══ */}
       <section className="hp-about" id="about">
         <div className="hp-about-inner">
+
+          {/* ── App info ── */}
           <div className="hp-about-text">
-            <div className="hp-section-eyebrow">About</div>
+            <div className="hp-section-eyebrow">About the App</div>
             <h2>Built for privacy.<br />Built for speed.</h2>
             <p>
               FileConvert PRO is a fully client-side file conversion and editing suite. Every conversion —
@@ -204,10 +206,10 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             </p>
             <div className="hp-about-points">
               {[
-                { icon: '🔒', title: 'Zero data collection',   body: 'We never see your files. They stay on your device the entire time.' },
-                { icon: '⚡', title: 'Instant processing',     body: 'No upload wait times. Conversions run at native browser speed.' },
-                { icon: '🌐', title: 'Works offline',          body: 'Once loaded, tools work without an internet connection.' },
-                { icon: '🆓', title: 'Free forever',           body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
+                { icon: '🔒', title: 'Zero data collection',  body: 'We never see your files. They stay on your device the entire time.' },
+                { icon: '⚡', title: 'Instant processing',    body: 'No upload wait times. Conversions run at native browser speed.' },
+                { icon: '🌐', title: 'Works offline',         body: 'Once loaded, tools work without an internet connection.' },
+                { icon: '🆓', title: 'Free forever',          body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
               ].map((p) => (
                 <div key={p.title} className="hp-about-point">
                   <span className="hp-ap-icon">{p.icon}</span>
@@ -219,18 +221,54 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
               ))}
             </div>
           </div>
-          <div className="hp-about-visual">
-            <div className="hp-av-card">
-              <div className="hp-av-row"><span>🖥️</span><span>Your Browser</span></div>
-              <div className="hp-av-arrow">↓ processing happens here</div>
-              <div className="hp-av-row accent"><span>📄</span><span>Your File</span></div>
-              <div className="hp-av-arrow">↓ converted locally</div>
-              <div className="hp-av-row success"><span>✅</span><span>Output File</span></div>
-              <div className="hp-av-blocked">
-                <span>🚫</span>
-                <span>Server never involved</span>
+
+          {/* ── Developer card ── */}
+          <div className="hp-about-dev">
+
+            {/* Profile */}
+            <div className="hp-dev-card">
+              <div className="hp-dev-avatar">M</div>
+              <div className="hp-dev-info">
+                <h3>Manokamna</h3>
+                <span className="hp-dev-role">Passionate Developer 🚀</span>
               </div>
             </div>
+
+            <p className="hp-dev-bio">
+              Dedicated to building impactful software solutions that solve real-world problems.
+              I love clean code and elegant solutions. ⚡
+            </p>
+
+            {/* Quick facts */}
+            <div className="hp-dev-facts">
+              <div className="hp-dev-fact"><span>🔭</span><span>Working on innovative real-world projects</span></div>
+              <div className="hp-dev-fact"><span>🌱</span><span>Continuously learning new technologies</span></div>
+              <div className="hp-dev-fact"><span>👯</span><span>Open to collaboration on meaningful projects</span></div>
+              <div className="hp-dev-fact"><span>💬</span><span>Ask me about web dev &amp; software engineering</span></div>
+            </div>
+
+            {/* Tech stack */}
+            <div className="hp-dev-stack">
+              <span className="hp-dev-stack-label">🛠️ Tech Stack</span>
+              <div className="hp-dev-chips">
+                {['React','JavaScript','HTML/CSS','Node.js','Firebase','Git','Vite','Python'].map((t) => (
+                  <span key={t} className="hp-dev-chip">{t}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Contact / social */}
+            <div className="hp-dev-social">
+              <a href="https://github.com/manokamna8093" target="_blank" rel="noreferrer" className="hp-dev-link github" aria-label="GitHub">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.013-1.703-2.782.604-3.369-1.341-3.369-1.341-.454-1.154-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.202 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.741 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
+                GitHub
+              </a>
+              <a href="mailto:manokamna8093@gmail.com" className="hp-dev-link email" aria-label="Email">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                manokamna8093@gmail.com
+              </a>
+            </div>
+
           </div>
         </div>
       </section>
@@ -256,9 +294,9 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
 
       {/* ══ FOOTER ══ */}
       <footer className="hp-footer">
-        <div className="hp-footer-inner">
 
-          {/* Brand */}
+        {/* ── Desktop footer (3-col) ── */}
+        <div className="hp-footer-inner">
           <div className="hp-footer-brand">
             <div className="hp-footer-logo">
               <span className="hp-brand-icon">⇄</span>
@@ -270,9 +308,17 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
               <span>🌐 Open Source</span>
               <span>⚡ Instant</span>
             </div>
+            {/* Desktop social icons */}
+            <div className="hp-footer-social">
+              <a href="https://github.com/manokamna8093" target="_blank" rel="noreferrer" className="hp-fsoc-link" title="GitHub">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.013-1.703-2.782.604-3.369-1.341-3.369-1.341-.454-1.154-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.202 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.741 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
+              </a>
+              <a href="mailto:manokamna8093@gmail.com" className="hp-fsoc-link" title="Email">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+              </a>
+            </div>
           </div>
 
-          {/* Tools column */}
           <div className="hp-footer-col">
             <h4>Converters</h4>
             <ul>
@@ -282,7 +328,6 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             </ul>
           </div>
 
-          {/* Editors column */}
           <div className="hp-footer-col">
             <h4>Editors</h4>
             <ul>
@@ -297,13 +342,42 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
               <li><button onClick={() => scrollTo('faq')}>FAQ</button></li>
             </ul>
           </div>
+        </div>
 
+        {/* ── Mobile footer icon bar ── */}
+        <div className="hp-footer-mobile">
+          <button className="hp-fmob-item" onClick={() => scrollTo('top')}>
+            <span className="hp-fmob-icon">🏠</span>
+            <span>Home</span>
+          </button>
+          <button className="hp-fmob-item" onClick={() => scrollTo('tools')}>
+            <span className="hp-fmob-icon">🔄</span>
+            <span>Tools</span>
+          </button>
+          <button className="hp-fmob-item" onClick={() => scrollTo('about')}>
+            <span className="hp-fmob-icon">👤</span>
+            <span>About</span>
+          </button>
+          <button className="hp-fmob-item" onClick={() => scrollTo('faq')}>
+            <span className="hp-fmob-icon">❓</span>
+            <span>FAQ</span>
+          </button>
+          <a href="https://github.com/manokamna8093" target="_blank" rel="noreferrer" className="hp-fmob-item">
+            <span className="hp-fmob-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.013-1.703-2.782.604-3.369-1.341-3.369-1.341-.454-1.154-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.202 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.741 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
+            </span>
+            <span>GitHub</span>
+          </a>
+          <a href="mailto:manokamna8093@gmail.com" className="hp-fmob-item">
+            <span className="hp-fmob-icon">✉️</span>
+            <span>Email</span>
+          </a>
         </div>
 
         {/* Bottom bar */}
         <div className="hp-footer-bottom">
-          <span>© {new Date().getFullYear()} FileConvert PRO — All processing is local. Zero data stored.</span>
-          <span>Built with ❤️ using React &amp; pdf-lib</span>
+          <span>© {new Date().getFullYear()} FileConvert PRO · Built by <strong>Manokamna</strong></span>
+          <span className="hp-footer-bottom-right">Made with ❤️ · React &amp; pdf-lib</span>
         </div>
       </footer>
 
