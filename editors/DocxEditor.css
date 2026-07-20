@@ -1,0 +1,107 @@
+/* DOCX Editor */
+.dxe-root {
+  display: flex; flex-direction: column;
+  height: calc(100vh - 64px);
+  background: #0f0f14; overflow: hidden;
+}
+
+.dxe-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 20px; background: rgba(255,255,255,0.04);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  flex-shrink: 0; gap: 12px; flex-wrap: wrap;
+}
+.dxe-topbar-left { display: flex; align-items: center; gap: 12px; }
+.dxe-topbar-right { display: flex; align-items: center; gap: 10px; }
+
+.dxe-export-btn {
+  padding: 8px 18px; background: linear-gradient(135deg, #6c63ff, #574fd6);
+  color: #fff; border: none; border-radius: 8px; font-size: 0.88rem;
+  font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s;
+}
+.dxe-export-btn:hover:not(:disabled) { background: linear-gradient(135deg, #7d75ff, #6c63ff); }
+.dxe-export-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dxe-export-btn.secondary {
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #ccc;
+}
+.dxe-export-btn.secondary:hover:not(:disabled) { background: rgba(255,255,255,0.12); color: #fff; }
+
+/* Toolbar */
+.dxe-toolbar {
+  display: flex; align-items: center; gap: 3px; flex-wrap: wrap;
+  padding: 8px 16px; background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid rgba(255,255,255,0.07);
+  flex-shrink: 0;
+}
+
+.dxe-tbtn {
+  min-width: 30px; height: 30px; padding: 0 7px;
+  background: none; border: 1px solid transparent; border-radius: 6px;
+  color: #b0b0cc; font-size: 0.88rem; font-family: inherit; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+  white-space: nowrap;
+}
+.dxe-tbtn:hover { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.1); }
+.dxe-tbtn.active { background: rgba(108,99,255,0.25); color: #a89fff; border-color: rgba(108,99,255,0.4); }
+.dxe-tbtn.danger { color: #f88; }
+.dxe-tbtn.danger:hover { background: rgba(229,57,53,0.15); }
+
+.dxe-sep { width: 1px; height: 22px; background: rgba(255,255,255,0.1); margin: 0 3px; flex-shrink: 0; }
+
+.dxe-select {
+  height: 30px; padding: 0 8px;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 6px; color: #ccc; font-size: 0.82rem; cursor: pointer; outline: none;
+  max-width: 140px;
+}
+.dxe-select.sm { max-width: 60px; }
+.dxe-select option { background: #1a1a2e; }
+
+.dxe-color-wrap {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.06); cursor: pointer; overflow: hidden; color: #ccc; font-size: 0.88rem; font-weight: 700;
+}
+.dxe-color-wrap.highlight span { text-decoration: underline; text-decoration-color: #ffff00; }
+.dxe-color-pick {
+  position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer;
+}
+
+/* Editor area */
+.dxe-editor-wrap {
+  flex: 1; overflow-y: auto; background: #1a1a24;
+  display: flex; justify-content: center; padding: 32px 24px;
+}
+
+.dxe-page-shadow {
+  width: 794px; min-height: 1123px;
+  background: #ffffff;
+  box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+  border-radius: 2px;
+}
+
+.dxe-editor {
+  min-height: 1123px; padding: 72px 80px;
+  outline: none; font-family: 'Times New Roman', serif;
+  font-size: 12pt; line-height: 1.7; color: #111;
+  word-break: break-word;
+}
+
+.dxe-editor h1 { font-size: 2em; margin: 0.5em 0 0.25em; }
+.dxe-editor h2 { font-size: 1.5em; margin: 0.5em 0 0.2em; }
+.dxe-editor h3 { font-size: 1.17em; margin: 0.5em 0 0.15em; }
+.dxe-editor p { margin: 0 0 0.5em; }
+.dxe-editor ul, .dxe-editor ol { margin: 0.5em 0 0.5em 2em; }
+.dxe-editor li { margin: 0.25em 0; }
+.dxe-editor table { border-collapse: collapse; width: 100%; margin: 0.5em 0; }
+.dxe-editor td, .dxe-editor th { border: 1px solid #bbb; padding: 6px 10px; min-width: 60px; }
+.dxe-editor th { background: #f0f0f0; font-weight: 700; }
+.dxe-editor img { max-width: 100%; height: auto; }
+.dxe-editor a { color: #1a6ecc; }
+.dxe-editor hr { border: none; border-top: 1px solid #ccc; margin: 1em 0; }
+.dxe-editor blockquote { border-left: 3px solid #6c63ff; padding-left: 16px; margin: 0.5em 0; color: #555; }
+
+@media (max-width: 900px) {
+  .dxe-page-shadow { width: 100%; min-height: auto; }
+  .dxe-editor { padding: 32px 24px; }
+}
