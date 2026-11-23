@@ -1,0 +1,27 @@
+services:
+  api:
+    build:
+      context: ./backend
+    mem_limit: 2g
+    environment:
+      MAX_UPLOAD_BYTES: 104857600
+      MAX_PDF_PAGES: 200
+      CONVERSION_TIMEOUT_SECONDS: 120
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped

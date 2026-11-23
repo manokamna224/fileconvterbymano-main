@@ -23,12 +23,12 @@ const SECTIONS = [
 ]
 
 const FAQS = [
-  { q: 'Is my file data safe?',              a: 'Completely. All conversions run inside your browser using JavaScript. Your files never leave your device — nothing is uploaded to any server.' },
+  { q: 'Where are files processed?',        a: 'Conversions upload files to the configured conversion server. The self-hosted Docker setup uses temporary files and removes them after the response. Only upload files to a server you trust.' },
   { q: 'Do I need to create an account?',   a: 'No account is needed to use any converter or editor. Sign-in is optional and only used to save preferences.' },
-  { q: 'What file formats are supported?',  a: 'Images (JPG, PNG, WEBP, BMP, GIF), PDF, DOCX (Word), and PPTX (PowerPoint). More formats are being added continuously.' },
+  { q: 'What file formats are supported?',  a: 'The conversion tools support PDF, DOCX, PPT/PPTX, and JPG, PNG, WEBP, BMP, GIF, and TIFF images. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
   { q: 'Does it work on mobile?',           a: 'Yes — the entire app is fully responsive and works on phones and tablets.' },
-  { q: 'Is there a file size limit?',       a: 'No server-side limit. Performance depends on your device. Very large files (100MB+) may be slow on low-end devices.' },
-  { q: 'Can I edit an existing PDF?',       a: 'Yes. The PDF Editor lets you add text, highlight, draw, insert images, and sign PDFs, then export the modified version.' },
+  { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Scanned PDFs require OCR, which is not included.' },
+  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. The PDF is sent to your configured conversion API for text detection and replacement. Scanned pages need OCR, and complex backgrounds or unavailable fonts may not match perfectly.' },
 ]
 
 export default function HomePage({ user, onLoginClick, onLogout }) {
@@ -123,7 +123,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
         <div className="hp-hero-inner">
           <div className="hp-hero-badge">🚀 All-in-One File Converter &amp; Editor</div>
           <h1>Convert &amp; Edit<br />Any File, Instantly</h1>
-          <p>PDF · Word · PowerPoint · Images — all in one place.<br />100% in-browser. No upload. No sign-up needed.</p>
+          <p>PDF · Word · PowerPoint · Images — high-quality conversion and editing.<br />Files are processed by your configured server. No sign-up needed.</p>
           <div className="hp-hero-ctas">
             <button className="hp-cta-primary" onClick={() => scrollTo('tools')}>Explore Tools →</button>
             <button className="hp-cta-secondary" onClick={() => scrollTo('about')}>Learn More</button>
@@ -131,8 +131,8 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
           <div className="hp-hero-stats">
             <div className="hp-stat"><span>8+</span><label>Tools</label></div>
             <div className="hp-stat"><span>10+</span><label>Formats</label></div>
-            <div className="hp-stat"><span>100%</span><label>Private</label></div>
-            <div className="hp-stat"><span>0</span><label>Uploads</label></div>
+            <div className="hp-stat"><span>100 MB</span><label>Upload limit</label></div>
+            <div className="hp-stat"><span>300</span><label>Max image DPI</label></div>
           </div>
         </div>
       </header>
@@ -144,7 +144,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
       <section className="hp-section">
         <div className="hp-section-header">
           <h2>⭐ Featured Editors</h2>
-          <p>Professional document editing, right in your browser</p>
+          <p>Document editing tools, including line-by-line PDF text replacement</p>
         </div>
         <div className="hp-featured-grid">
           {SECTIONS.filter((s) => s.featured).map((s) => (
@@ -182,7 +182,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
 
       {/* Trust chips */}
       <div className="hp-trust-strip">
-        {['🔒 No server upload', '⚡ Instant conversion', '🌐 Works offline', '📦 Batch support', '🎨 Lossless quality', '📱 Mobile friendly'].map((f) => (
+        {['🔒 Self-hostable processing', '🧹 Temporary file cleanup', '📦 Batch image support', '🖼️ Up to 300 DPI', '📱 Mobile friendly'].map((f) => (
           <div key={f} className="hp-trust-chip">{f}</div>
         ))}
       </div>
@@ -196,19 +196,19 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             <div className="hp-section-eyebrow">About the App</div>
             <h2>Built for privacy.<br />Built for speed.</h2>
             <p>
-              FileConvert PRO is a fully client-side file conversion and editing suite. Every conversion —
-              whether PDF, Word, PowerPoint, or image — happens entirely inside your browser using
-              modern Web APIs. <strong>Nothing is ever sent to a server.</strong>
+              FileConvert PRO combines server-side file conversion with browser-based document editors.
+              Conversion files and PDFs opened in the PDF Editor are sent to the configured API; the included
+              Docker setup processes them locally and deletes temporary files after the response.
             </p>
             <p>
-              Most online converters upload your documents to third-party servers, store them, and
-              sometimes use them for training data. We believe your files are yours alone.
+              For privacy, deploy the API on infrastructure you control and configure network access,
+              HTTPS, and any access controls required by your use case.
             </p>
             <div className="hp-about-points">
               {[
-                { icon: '🔒', title: 'Zero data collection',  body: 'We never see your files. They stay on your device the entire time.' },
-                { icon: '⚡', title: 'Instant processing',    body: 'No upload wait times. Conversions run at native browser speed.' },
-                { icon: '🌐', title: 'Works offline',         body: 'Once loaded, tools work without an internet connection.' },
+                { icon: '🔒', title: 'Self-hostable',         body: 'Run the conversion API and web app together using Docker Compose.' },
+                { icon: '🧹', title: 'Temporary processing',  body: 'Uploaded files are stored temporarily and removed after the response.' },
+                { icon: '📝', title: 'Document editors',      body: 'PDF text replacement uses the configured API; other PDF annotations and DOCX editing run in the browser.' },
                 { icon: '🆓', title: 'Free forever',          body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
               ].map((p) => (
                 <div key={p.title} className="hp-about-point">
@@ -302,7 +302,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
               <span className="hp-brand-icon">⇄</span>
               <span>FileConvert <span className="hp-pro-badge">PRO</span></span>
             </div>
-            <p>The privacy-first file conversion suite. No uploads, no tracking, no nonsense.</p>
+            <p>File conversion and editing tools with a self-hostable conversion backend.</p>
             <div className="hp-footer-badges">
               <span>🔒 GDPR Safe</span>
               <span>🌐 Open Source</span>

@@ -1,0 +1,4 @@
+.git
+.netlify
+dist
+node_modules

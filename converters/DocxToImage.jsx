@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react'
-import { docxToCanvases } from './renderDocx'
+import { useState, useRef, useEffect } from 'react'
+import { convertFiles, downloadBlob, imageArchiveToPreviews } from '../conversionApi'
 
 export default function DocxToImage() {
   const [file, setFile] = useState(null)
@@ -12,8 +12,10 @@ export default function DocxToImage() {
   const [error, setError] = useState('')
   const inputRef = useRef()
 
+  useEffect(() => () => results.forEach(({ url }) => URL.revokeObjectURL(url)), [results])
+
   function pickFile(incoming) {
-    const f = Array.from(incoming).find((f) => f.name.endsWith('.docx'))
+    const f = Array.from(incoming).find((f) => /\.docx$/i.test(f.name))
     if (!f) return alert('Please upload a .docx file.')
     setFile(f)
     setDone(false)
@@ -27,32 +29,14 @@ export default function DocxToImage() {
     setDone(false)
     setError('')
     try {
-      const buf = await file.arrayBuffer()
-
-      // Render each page as a real canvas screenshot
-      const canvases = await docxToCanvases(buf, setProgress)
-
-      setProgress('Exporting images…')
-
-      const mime =
-        format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg'
-      const ext = format === 'jpeg' ? 'jpg' : format
-
-      const imgs = canvases.map((canvas, i) => ({
-        url: canvas.toDataURL(mime, 0.95),
-        name: `page-${i + 1}.${ext}`,
-      }))
-
+      setProgress('Rendering document on the conversion server…')
+      const archive = await convertFiles([file], 'docx-to-image', {
+        image_format: format,
+        dpi: 150,
+      })
+      const imgs = await imageArchiveToPreviews(archive)
+      downloadBlob(archive, file.name.replace(/\.docx$/i, '-images.zip'))
       setResults(imgs)
-
-      // Auto-download all
-      for (const { url, name } of imgs) {
-        await new Promise((r) => setTimeout(r, 80)) // small delay between downloads
-        const a = document.createElement('a')
-        a.href = url
-        a.download = name
-        a.click()
-      }
 
       setDone(true)
     } catch (e) {
@@ -69,7 +53,7 @@ export default function DocxToImage() {
       <div>
         <div className="cv-title">🗒️ DOCX → Image</div>
         <div className="cv-subtitle">
-          Every page rendered as a high-res image — same fonts, layout and formatting as the original
+          Each page is rendered by LibreOffice and downloaded as a ZIP of images
         </div>
       </div>
 
@@ -142,9 +126,7 @@ export default function DocxToImage() {
           </button>
         </div>
 
-        {done && (
-          <p className="cv-success">✅ {results.length} image(s) downloaded — pixel-perfect!</p>
-        )}
+        {done && <p className="cv-success">✅ {results.length} page image(s) downloaded.</p>}
 
         {results.length > 0 && (
           <div className="cv-preview-grid">

@@ -1,252 +1,55 @@
-# File Converter by Mano 📁
+# File Converter by Mano
 
-**Multi-format File Conversion Utility** — Convert between various file formats seamlessly with an intuitive web interface.
+React/Vite web app with a self-hostable Docker conversion API. LibreOffice handles Office documents, PyMuPDF renders PDFs, `pdf2docx` reconstructs editable Word documents, and `img2pdf` assembles images into PDFs.
 
-## Overview
-File Converter by Mano is a web-based file conversion tool that allows users to convert files between multiple formats without installation. Whether you need to convert images, documents, audio, or video files, this tool provides a simple, fast, and reliable solution.
+## Run the full app with Docker
 
-## ✨ Key Features
-- ✅ **Multi-format Support** — Convert between 20+ file formats
-- ✅ **Image Conversion** — JPG, PNG, GIF, WebP, BMP, SVG
-- ✅ **Document Conversion** — PDF, DOC, DOCX, TXT, CSV
-- ✅ **Audio Conversion** — MP3, WAV, OGG, FLAC, AAC
-- ✅ **Video Conversion** — MP4, AVI, MOV, MKV (with proper backend support)
-- ✅ **Batch Processing** — Convert multiple files at once
-- ✅ **Drag & Drop Upload** — Easy file upload interface
-- ✅ **Fast Processing** — Optimized conversion algorithms
-- ✅ **No Registration Required** — Use immediately without signup
-- ✅ **Responsive Design** — Works on desktop and mobile devices
+Requirements: Docker Engine and Docker Compose.
 
-## 🛠️ Tech Stack
-- **Frontend:** JavaScript, HTML5, CSS3
-- **Backend:** Node.js, Express
-- **File Processing:** FFmpeg, ImageMagick, LibreOffice
-- **Deployment:** Cloud hosting
-- **API:** RESTful API
-
-## 📋 Project Structure
-```
-fileconvterbymano/
-├── public/
-│   ├── index.html
-│   ├── css/
-│   │   └── style.css
-│   ├── js/
-│   │   └── app.js
-│   └── images/
-├── server/
-│   ├── routes/
-│   │   └── convert.js
-│   ├── controllers/
-│   │   └── conversionController.js
-│   ├── middleware/
-│   │   └── upload.js
-│   ├── utils/
-│   │   └── converter.js
-│   └── server.js
-├── uploads/                 # Temporary uploads
-├── outputs/                 # Converted files
-├── package.json
-└── README.md
+```sh
+docker compose up --build
 ```
 
-## 🚀 Getting Started
+Open [http://localhost:8080](http://localhost:8080). The web container serves the app and proxies `/api` requests to the conversion API. Uploaded files are processed in temporary storage and removed after each response, including failed conversions.
 
-### Prerequisites
-- Node.js 14+
-- npm or yarn
-- FFmpeg (for audio/video)
-- ImageMagick (for images)
+## Supported conversions
 
-### Installation
+| Tool | Formats and limits |
+| --- | --- |
+| DOCX → PDF | LibreOffice Writer |
+| PPT/PPTX → PDF | LibreOffice Impress |
+| PDF → DOCX | `pdf2docx`; scanned PDFs need OCR, which is not included |
+| PDF → images | JPEG, PNG, or WebP; 72–300 DPI; ZIP download |
+| DOCX → images | LibreOffice rendering; JPEG, PNG, or WebP; ZIP download |
+| Images → PDF | JPG, PNG, WebP, BMP, GIF, and TIFF; Fit, A4, or Letter page size |
 
-1. **Clone the repository:**
-```bash
-git clone https://github.com/manokamna224/fileconvterbymano.git
-cd fileconvterbymano
+The default deployment accepts at most 100 MB per request, 50 images per PDF, and 200 PDF pages. Conversion time is limited to 120 seconds. These limits can be changed through the API container's `MAX_UPLOAD_BYTES`, `MAX_PDF_PAGES`, and `CONVERSION_TIMEOUT_SECONDS` environment variables.
+
+Office-to-PDF rendering depends on installed fonts and LibreOffice. It is not guaranteed to match every Microsoft Office version or proprietary effect exactly. PDF-to-DOCX reconstructs layout and may need manual corrections for complex documents.
+
+## PDF editor text replacement
+
+Choose **Edit text**, then click a selectable text run to replace it. The editor sends the PDF to the configured API for text extraction and replacement. The API redacts the selected text and redraws it using its embedded font when available; a standard font substitute may be used otherwise. Replacements do not reflow paragraphs, and white redaction boxes may not match colored or image backgrounds. Scanned pages need OCR, which is not included. Other annotation tools remain browser-based.
+
+The included Docker setup processes PDFs locally. When using a separately hosted API, documents are sent to that API's operator; use an endpoint you trust.
+
+## Deploying the frontend separately
+
+For a separately hosted frontend such as Netlify, set the build environment variable `VITE_CONVERSION_API_URL` to the API's base URL including `/api`, for example `https://converter.example.com/api`. Set the API container's `CORS_ORIGINS` to the exact frontend origin (for example `https://converter.example.com`) and configure HTTPS, access controls, and request limits at the hosting proxy. Rebuild the frontend after changing its variable.
+
+Do not expose an unauthenticated conversion API to the public internet without suitable access controls and rate limiting. The included limits reduce resource use but are not a substitute for protecting a public service. The UI sends uploaded files to the configured API; deploy it only where you trust the operator and its infrastructure.
+
+## Local frontend development
+
+Install Node.js 22+ and Python 3.12+, then start the API and frontend in separate terminals:
+
+```sh
+python -m pip install -r backend/requirements.txt
+python -m uvicorn app:app --app-dir backend --host 127.0.0.1 --port 8000
+npm ci
+npm run dev
 ```
 
-2. **Install Dependencies:**
-```bash
-npm install
-```
+LibreOffice must be installed locally for DOCX/PPT/PPTX conversion. The Vite development server proxies `/api` to `http://127.0.0.1:8000`.
 
-3. **Install System Dependencies (Linux/Mac):**
-```bash
-# For Ubuntu/Debian
-sudo apt-get install ffmpeg imagemagick libreoffice
-
-# For macOS
-brew install ffmpeg imagemagick libreoffice
-```
-
-4. **Create Environment File:**
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your configuration:
-```
-PORT=3000
-NODE_ENV=development
-MAX_FILE_SIZE=100MB
-UPLOAD_TIMEOUT=300
-```
-
-5. **Start the Server:**
-```bash
-npm start
-```
-
-6. **Access the Application:**
-- Open http://localhost:3000 in your browser
-
-## 📖 Usage
-
-### Web Interface
-1. **Select File** — Click "Choose File" or drag & drop
-2. **Choose Output Format** — Select desired format from dropdown
-3. **Convert** — Click "Convert" button
-4. **Download** — Automatically downloads converted file
-
-### API Endpoint
-```bash
-POST /api/convert
-Content-Type: multipart/form-data
-
-Parameters:
-- file: (binary file)
-- inputFormat: (e.g., "jpg")
-- outputFormat: (e.g., "png")
-- quality: (1-100, optional)
-```
-
-Example cURL:
-```bash
-curl -X POST http://localhost:3000/api/convert \
-  -F "file=@image.jpg" \
-  -F "inputFormat=jpg" \
-  -F "outputFormat=png"
-```
-
-## 🎯 Supported Formats
-
-### Images
-- JPG/JPEG, PNG, GIF, WebP, BMP, TIFF, SVG, ICO
-
-### Documents
-- PDF, DOC, DOCX, XLSX, PPT, PPTX, TXT, CSV, ODT
-
-### Audio
-- MP3, WAV, OGG, FLAC, AAC, OPUS, M4A
-
-### Video
-- MP4, AVI, MOV, MKV, FLV, WMV, 3GP
-
-### Archives
-- ZIP, RAR, 7Z, TAR, GZ
-
-## 🔧 Configuration Options
-
-### Image Conversion
-```javascript
-{
-  quality: 85,              // 1-100
-  width: 1920,              // Optional resize
-  height: 1080,
-  format: 'png'
-}
-```
-
-### Audio Conversion
-```javascript
-{
-  bitrate: '320k',          // Audio quality
-  sampleRate: 44100,        // Hz
-  channels: 2               // Stereo/Mono
-}
-```
-
-### Video Conversion
-```javascript
-{
-  quality: '720p',          // Resolution
-  bitrate: '5000k',         // Video bitrate
-  fps: 30,                  // Frames per second
-  codec: 'h264'             // Video codec
-}
-```
-
-## 🎓 Interview Talking Points
-- **File Format Understanding** — MIME types, codecs, containers
-- **Streaming & Processing** — Handling large files efficiently
-- **System Integration** — Working with FFmpeg, ImageMagick
-- **Error Handling** — Validation, timeout management
-- **Security** — File upload security, malware scanning
-- **Performance Optimization** — Caching, worker processes
-- **REST API Design** — Proper endpoint design, error responses
-- **Concurrent Processing** — Handling multiple conversions
-
-## 🔐 Security Features
-- ✅ File type validation
-- ✅ File size limits
-- ✅ Virus scanning (optional)
-- ✅ Automatic cleanup of old files
-- ✅ Rate limiting
-- ✅ Secure temporary storage
-
-## 📊 Performance
-- Average conversion time: 2-5 seconds (depends on file size)
-- Supported concurrent uploads: 10+
-- Maximum file size: 100MB (configurable)
-- Cleanup: Automatic after 24 hours
-
-## 🚨 Error Handling
-The API returns proper HTTP status codes:
-- `200` — Successful conversion
-- `400` — Bad request (invalid format)
-- `413` — File too large
-- `415` — Unsupported media type
-- `500` — Server error
-
-## 🧪 Testing
-```bash
-npm test
-```
-
-## 📦 Dependencies
-```json
-{
-  "express": "^4.18.0",
-  "multer": "^1.4.5",
-  "fluent-ffmpeg": "^2.1.2",
-  "imagemagick": "^0.1.3",
-  "dotenv": "^16.0.0",
-  "cors": "^2.8.5"
-}
-```
-
-## 🤝 Contributing
-Contributions are welcome! Steps:
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/NewFormat`)
-3. Commit changes (`git commit -m 'Add NewFormat support'`)
-4. Push to branch (`git push origin feature/NewFormat`)
-5. Open Pull Request
-
-## 🐛 Known Issues & Limitations
-- Large video files (>500MB) may take longer
-- Some formats require additional system libraries
-- Browser file upload limit varies by browser
-
-## 📄 License
-This project is open source and available under the MIT License.
-
-## 👤 Author
-**Manokamna** — [@manokamna224](https://github.com/manokamna224)
-
----
-
-⭐ If you find this project useful, please consider giving it a star!
-
-For questions, issues, or feature requests, reach out at manokamna8093@gmail.com
+Build the static frontend with `npm run build`.

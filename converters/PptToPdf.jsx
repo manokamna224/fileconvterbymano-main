@@ -1,8 +1,6 @@
 import { useState, useRef } from 'react'
-import JSZip from 'jszip'
-import { jsPDF } from 'jspdf'
+import { convertFiles, downloadBlob } from '../conversionApi'
 
-// Parses PPTX (which is a ZIP of XML files) and extracts slide text + images
 export default function PptToPdf() {
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
@@ -13,7 +11,7 @@ export default function PptToPdf() {
 
   function pickFile(files) {
     const f = Array.from(files).find((f) =>
-      f.name.endsWith('.pptx') ||
+      /\.(ppt|pptx)$/i.test(f.name) ||
       f.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     )
     if (!f) return alert('Please upload a .pptx file.')
@@ -23,110 +21,9 @@ export default function PptToPdf() {
   async function convert() {
     setConverting(true); setDone(false)
     try {
-      const buf = await file.arrayBuffer()
-      const zip = await JSZip.loadAsync(buf)
-
-      // Find slides
-      const slideFiles = Object.keys(zip.files)
-        .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
-        .sort((a, b) => {
-          const na = parseInt(a.match(/(\d+)/)[1])
-          const nb = parseInt(b.match(/(\d+)/)[1])
-          return na - nb
-        })
-
-      if (!slideFiles.length) throw new Error('No slides found in this PPTX file.')
-
-      const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: [720, 540] })
-      const W = 720, H = 540
-
-      for (let si = 0; si < slideFiles.length; si++) {
-        setProgress(`Processing slide ${si + 1} / ${slideFiles.length}…`)
-        const xml = await zip.files[slideFiles[si]].async('string')
-
-        // Extract text runs
-        const texts = []
-        const tReg = /<a:t[^>]*>([\s\S]*?)<\/a:t>/g
-        let m
-        while ((m = tReg.exec(xml)) !== null) {
-          const t = m[1].replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()
-          if (t) texts.push(t)
-        }
-
-        // Check for title (sp with ph type="title")
-        let title = ''
-        const titleReg = /<p:ph\s[^>]*type="title"[\s\S]*?<a:t[^>]*>([\s\S]*?)<\/a:t>/
-        const tm = titleReg.exec(xml)
-        if (tm) title = tm[1].replace(/&amp;/g,'&').trim()
-
-        // Try to find any images embedded
-        const relFile = slideFiles[si].replace('slides/slide', 'slides/_rels/slide').replace('.xml', '.xml.rels')
-        let imgDataUrl = null
-        if (zip.files[relFile]) {
-          const relsXml = await zip.files[relFile].async('string')
-          const imgReg = /Target="\.\.\/media\/([^"]+)"/g
-          let rm
-          while ((rm = imgReg.exec(relsXml)) !== null) {
-            const mediaPath = 'ppt/media/' + rm[1]
-            if (zip.files[mediaPath]) {
-              const imgBuf = await zip.files[mediaPath].async('uint8array')
-              const ext = rm[1].split('.').pop().toLowerCase()
-              const mime = ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif' : 'image/jpeg'
-              const b64 = btoa(String.fromCharCode(...imgBuf))
-              imgDataUrl = `data:${mime};base64,${b64}`
-              break
-            }
-          }
-        }
-
-        if (si > 0) pdf.addPage([W, H], 'landscape')
-
-        // Draw slide background
-        pdf.setFillColor(255, 255, 255)
-        pdf.rect(0, 0, W, H, 'F')
-
-        // Draw image if found
-        if (imgDataUrl) {
-          try {
-            pdf.addImage(imgDataUrl, 0, 0, W, H)
-            pdf.setFillColor(0, 0, 0, 0.45)
-            pdf.rect(0, 0, W, 70, 'F')
-          } catch {}
-        }
-
-        // Draw slide number badge
-        pdf.setFillColor(108, 99, 255)
-        pdf.roundedRect(W - 52, H - 30, 44, 22, 4, 4, 'F')
-        pdf.setFontSize(10); pdf.setTextColor(255, 255, 255)
-        pdf.text(`${si + 1}/${slideFiles.length}`, W - 30, H - 15, { align: 'center' })
-
-        // Draw texts
-        pdf.setTextColor(imgDataUrl ? 255 : 30, imgDataUrl ? 255 : 30, imgDataUrl ? 255 : 30)
-
-        const uniqueTexts = [...new Set(texts)]
-        if (uniqueTexts.length > 0) {
-          const titleText = title || uniqueTexts[0]
-          pdf.setFontSize(22); pdf.setFont('helvetica', 'bold')
-          const titleLines = pdf.splitTextToSize(titleText, W - 80)
-          pdf.text(titleLines, 40, 50)
-
-          pdf.setFontSize(13); pdf.setFont('helvetica', 'normal')
-          let y = 110
-          for (const t of uniqueTexts.slice(title ? 0 : 1)) {
-            if (t === titleText) continue
-            const lines = pdf.splitTextToSize('• ' + t, W - 80)
-            pdf.text(lines, 40, y)
-            y += lines.length * 18 + 6
-            if (y > H - 50) break
-          }
-        } else {
-          pdf.setFontSize(16); pdf.setFont('helvetica', 'italic')
-          pdf.setTextColor(150, 150, 150)
-          pdf.text(`Slide ${si + 1}`, W / 2, H / 2, { align: 'center' })
-        }
-      }
-
-      pdf.save(file.name.replace(/\.pptx$/i, '.pdf'))
+      setProgress('Converting with LibreOffice…')
+      const pdf = await convertFiles([file], 'ppt-to-pdf')
+      downloadBlob(pdf, file.name.replace(/\.(ppt|pptx)$/i, '.pdf'))
       setDone(true)
     } catch (e) {
       console.error(e)
@@ -140,11 +37,11 @@ export default function PptToPdf() {
     <div className="cv-wrap">
       <div>
         <div className="cv-title">📊 PowerPoint → PDF</div>
-        <div className="cv-subtitle">Convert PPTX slides to a PDF document — fully in-browser</div>
+        <div className="cv-subtitle">Convert PowerPoint presentations to PDF with LibreOffice</div>
       </div>
 
       <div className="cv-note">
-        ℹ️ Supports .pptx format. Extracts slide text, titles, and embedded images. Complex animations are not preserved.
+        ℹ️ Uses LibreOffice to render complete slides. Unsupported fonts or Microsoft Office-only effects may look different.
       </div>
 
       <div className="cv-card">
@@ -157,8 +54,8 @@ export default function PptToPdf() {
         >
           <div className="cv-drop-icon">📊</div>
           <p className="cv-drop-text">Drag & drop a PPTX file here</p>
-          <p className="cv-drop-sub">or click to browse (.pptx)</p>
-          <input ref={inputRef} type="file" accept=".pptx" hidden onChange={(e) => pickFile(e.target.files)} />
+          <p className="cv-drop-sub">or click to browse (.ppt, .pptx)</p>
+          <input ref={inputRef} type="file" accept=".ppt,.pptx" hidden onChange={(e) => pickFile(e.target.files)} />
         </div>
 
         {file && (

@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import './PdfEditor.css'
+import { applyPdfTextEdits, extractPdfText } from '../conversionApi'
 
 /* ── pdf.js loader ── */
 function loadPdfJs() {
@@ -33,6 +34,20 @@ const TEXT_COLORS = ['#000000', '#E53935', '#1E88E5', '#43A047', '#FB8C00', '#8E
 const FONTS = ['Helvetica', 'Times New Roman', 'Arial', 'Courier New', 'Georgia']
 const FONT_SIZES = [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72]
 
+function getEditorFont(fontName) {
+  if (/courier|mono/i.test(fontName)) return 'Courier New'
+  if (/times|serif/i.test(fontName)) return 'Times New Roman'
+  return 'Arial'
+}
+
+function measureTextWidth(text, fontSize, fontName, bold, italic) {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  if (!context) return fontSize * Math.max(text.length, 1)
+  context.font = `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${fontSize}px ${getEditorFont(fontName)}`
+  return context.measureText(text || ' ').width
+}
+
 /* ── Upload screen ── */
 function UploadScreen({ onFile }) {
   const [drag, setDrag] = useState(false)
@@ -46,7 +61,7 @@ function UploadScreen({ onFile }) {
     <div className="cv-wrap">
       <div>
         <div className="cv-title">✏️ PDF Editor</div>
-        <div className="cv-subtitle">Add text, highlight, draw, shapes, images — export a real PDF</div>
+        <div className="cv-subtitle">Edit detected PDF text, annotate, draw, add images, and export</div>
       </div>
       <div className="cv-card">
         <div
@@ -58,11 +73,11 @@ function UploadScreen({ onFile }) {
         >
           <div className="cv-drop-icon">📄</div>
           <p className="cv-drop-text">Click or drag a PDF here to start editing</p>
-          <p className="cv-drop-sub">All editing is 100% in-browser — nothing is uploaded</p>
+          <p className="cv-drop-sub">PDF text detection and replacement use your configured conversion server</p>
           <input ref={ref} type="file" accept=".pdf" hidden onChange={(e) => pick(e.target.files)} />
         </div>
         <div className="cv-note">
-          ✨ Tools: Select &amp; move objects · Add text (any font/size/color) · Highlight · Freehand pen · Shapes · Add images · Signature · Undo/Redo · Export PDF
+          ✨ Click a detected text line to replace it. Text detection and replacement send the PDF to your configured conversion server. Scanned pages require OCR.
         </div>
       </div>
     </div>
@@ -81,6 +96,8 @@ export default function PdfEditor() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
+  const [pdfTextItems, setPdfTextItems] = useState([])
+  const [pdfTextNotice, setPdfTextNotice] = useState('')
 
   /* tool: 'select' | 'text' | 'highlight' | 'pen' | 'rect' | 'ellipse' | 'line' | 'image' | 'sign' */
   const [tool, setTool] = useState('select')
@@ -111,6 +128,7 @@ export default function PdfEditor() {
 
   /* inline text editing */
   const [editingId, setEditingId] = useState(null)
+  const editingSnapshotRef = useRef(null)
 
   /* drawing state */
   const isDrawing = useRef(false)
@@ -146,7 +164,17 @@ export default function PdfEditor() {
       setHistory([])
       setRedoStack([])
       setSelId(null)
+      setPdfTextItems([])
+      setPdfTextNotice('')
       setPdfFile(file)
+      try {
+        const items = await extractPdfText(file)
+        setPdfTextItems(items)
+        if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
+      } catch (error) {
+        console.error(error)
+        setPdfTextNotice(`Text detection is unavailable: ${error.message}`)
+      }
       // build thumbnails
       buildThumbs(doc, doc.numPages)
     } catch (e) {
@@ -188,6 +216,10 @@ export default function PdfEditor() {
 
   /* ── annotation helpers ── */
   function getAnns(pg = pageNum) { return annMap[pg] || [] }
+  const textItemsForPage = useMemo(
+    () => pdfTextItems.filter((item) => item.page === pageNum),
+    [pdfTextItems, pageNum],
+  )
 
   function pushHistory(map) {
     setHistory((h) => [...h, map])
@@ -210,6 +242,60 @@ export default function PdfEditor() {
       }
       return next
     })
+  }
+
+  function startTextEditing(ann) {
+    editingSnapshotRef.current = { map: annMap, id: ann.id, text: ann.text }
+    setSelId(ann.id)
+    setEditingId(ann.id)
+  }
+
+  function finishTextEditing(cancel = false) {
+    const snapshot = editingSnapshotRef.current
+    if (!snapshot) return
+    if (cancel) {
+      setAnnMap(snapshot.map)
+    } else {
+      const current = Object.values(annMap).flat().find((ann) => ann.id === snapshot.id)
+      if (current && current.text !== snapshot.text) {
+        setHistory((items) => [...items, snapshot.map])
+        setRedoStack([])
+      }
+    }
+    editingSnapshotRef.current = null
+    setEditingId(null)
+  }
+
+  function beginPdfTextEdit(item) {
+    const existing = Object.values(annMap).flat().find(
+      (ann) => ann.type === 'pdfText' && ann.sourceId === item.id,
+    )
+    if (existing) {
+      startTextEditing(existing)
+      return
+    }
+
+    const ann = {
+      id: uid(),
+      type: 'pdfText',
+      page: item.page,
+      sourceId: item.id,
+      originalText: item.text,
+      text: item.text,
+      bbox: item.bbox,
+      origin: item.origin,
+      font: item.font,
+      size: item.size,
+      color: item.color,
+      bold: item.bold,
+      italic: item.italic,
+      opacity: 1,
+    }
+    const nextMap = { ...annMap, [item.page]: [...(annMap[item.page] || []), ann] }
+    commitAnn(ann)
+    editingSnapshotRef.current = { map: nextMap, id: ann.id, text: ann.text }
+    setSelId(ann.id)
+    setEditingId(ann.id)
   }
 
   function deleteAnn(id) {
@@ -266,6 +352,10 @@ export default function PdfEditor() {
 
   function bounds(a) {
     if (!a) return null
+    if (a.type === 'pdfText') {
+      const [x0, y0, x1, y1] = a.bbox
+      return { x: x0 * zoom, y: y0 * zoom, w: (x1 - x0) * zoom, h: (y1 - y0) * zoom }
+    }
     if (a.type === 'text') {
       const W = (a.text?.length || 1) * a.size * 0.6
       const H = a.size * 1.4
@@ -314,7 +404,17 @@ export default function PdfEditor() {
     ctx.save()
     ctx.globalAlpha = a.opacity ?? 1
 
-    if (a.type === 'text') {
+    if (a.type === 'pdfText') {
+      const [x0, y0, x1, y1] = a.bbox
+      const scale = zoom
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(x0 * scale, y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale)
+      if (a.text) {
+        ctx.font = `${a.italic ? 'italic ' : ''}${a.bold ? 'bold ' : ''}${a.size * scale}px ${getEditorFont(a.font)}`
+        ctx.fillStyle = a.color
+        ctx.fillText(a.text, a.origin[0] * scale, a.origin[1] * scale)
+      }
+    } else if (a.type === 'text') {
       const style = `${a.italic ? 'italic ' : ''}${a.bold ? 'bold ' : ''}${a.size}px ${a.font}`
       ctx.font = style
       ctx.fillStyle = a.color
@@ -403,11 +503,15 @@ export default function PdfEditor() {
       if (hit) {
         setSelId(hit)
         const ann = getAnns().find((a) => a.id === hit)
+        if (ann?.type === 'pdfText') {
+          if (editingId !== hit) finishTextEditing()
+          return
+        }
         dragRef.current = { id: hit, ox: x, oy: y, orig: { ...ann } }
-        if (editingId !== hit) setEditingId(null)
+        if (editingId !== hit) finishTextEditing()
       } else {
         setSelId(null)
-        setEditingId(null)
+        finishTextEditing()
       }
       return
     }
@@ -415,7 +519,11 @@ export default function PdfEditor() {
     /* text tool — click to place / click existing to edit */
     if (tool === 'text') {
       const hit = hitTest(x, y)
-      if (hit) { setSelId(hit); setEditingId(hit); setTool('select'); return }
+      if (hit) {
+        const ann = getAnns().find((a) => a.id === hit)
+        if (ann?.type === 'pdfText' || ann?.type === 'text') startTextEditing(ann)
+        return
+      }
       // place new text annotation
       const newId = uid()
       const ann = { id: newId, type: 'text', page: pageNum, x, y, text: '', color: txtColor, font: txtFont, size: txtSize, bold: txtBold, italic: txtItalic, opacity: 1 }
@@ -531,7 +639,7 @@ export default function PdfEditor() {
     const hit = hitTest(x, y)
     if (hit) {
       const ann = getAnns().find((a) => a.id === hit)
-      if (ann?.type === 'text') { setSelId(hit); setEditingId(hit) }
+      if (ann?.type === 'text' || ann?.type === 'pdfText') startTextEditing(ann)
     }
   }
 
@@ -595,7 +703,7 @@ export default function PdfEditor() {
       if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); redo() }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'z') { e.preventDefault(); redo() }
       if (e.key === 'Delete' || e.key === 'Backspace') { if (selId && !editingId) { e.preventDefault(); deleteAnn(selId) } }
-      if (e.key === 'Escape') { setSelId(null); setEditingId(null); setTool('select') }
+      if (e.key === 'Escape') { setSelId(null); finishTextEditing(true); setTool('select') }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -605,9 +713,24 @@ export default function PdfEditor() {
   async function exportPdf() {
     setSaving(true); setStatusMsg('Exporting…')
     try {
+      const textEdits = Object.values(annMap).flat()
+        .filter((ann) => ann.type === 'pdfText' && ann.text !== ann.originalText)
+        .map(({ sourceId, originalText, text }) => ({
+          id: sourceId,
+          originalText,
+          text,
+        }))
+      let sourceFile = pdfFile
+      if (textEdits.length) {
+        setStatusMsg(`Updating ${textEdits.length} text line(s)…`)
+        const result = await applyPdfTextEdits(pdfFile, textEdits)
+        sourceFile = result.blob
+        if (result.warning) setPdfTextNotice(result.warning)
+      }
+
       const { PDFDocument, rgb } = await import('pdf-lib')
       const { default: fontkit } = await import('@pdf-lib/fontkit')
-      const buf = await pdfFile.arrayBuffer()
+      const buf = await sourceFile.arrayBuffer()
       const pdfLibDoc = await PDFDocument.load(buf)
       pdfLibDoc.registerFontkit(fontkit)
 
@@ -638,6 +761,7 @@ export default function PdfEditor() {
         const scaleY = PH / vp.height
 
         for (const a of anns) {
+          if (a.type === 'pdfText') continue
           const c = hexToRgb01(a.color || '#000000')
           const col = rgb(c.r, c.g, c.b)
           const op = a.opacity ?? 1
@@ -756,7 +880,7 @@ export default function PdfEditor() {
         <div className="pde-sidebar">
           {[
             { id: 'select',    icon: '↖',  label: 'Select'    },
-            { id: 'text',      icon: 'T',  label: 'Text'      },
+            { id: 'text',      icon: 'T',  label: 'Edit text' },
             { id: 'highlight', icon: '▐',  label: 'Highlight' },
             { id: 'pen',       icon: '✒',  label: 'Draw'      },
             { id: 'rect',      icon: '▭',  label: 'Rectangle' },
@@ -773,7 +897,7 @@ export default function PdfEditor() {
                 if (t.id === 'image') { addImage(); return }
                 if (t.id === 'sign')  { openSignPad(); return }
                 setTool(t.id)
-                setSelId(null); setEditingId(null)
+                setSelId(null); finishTextEditing()
               }}
             >
               <span className="pde-tbtn-icon">{t.icon}</span>
@@ -869,6 +993,11 @@ export default function PdfEditor() {
         {/* ── CANVAS AREA ── */}
         <div className="pde-canvas-area" ref={wrapRef}>
           {loading && <div className="pde-loading-overlay"><span className="cv-spinner" style={{ width: 32, height: 32, borderWidth: 3 }} /></div>}
+          {(pdfTextNotice || (tool === 'text' && !textItemsForPage.length)) && (
+            <div className="pde-text-notice">
+              {pdfTextNotice || 'No selectable text was found on this page. Scanned pages require OCR; you can still add text by clicking an empty area.'}
+            </div>
+          )}
 
           <div className="pde-canvas-wrap">
             {/* pdf page */}
@@ -886,35 +1015,78 @@ export default function PdfEditor() {
               onDoubleClick={onDblClick}
             />
 
+            {tool === 'text' && (
+              <div className="pde-text-hit-layer">
+                {textItemsForPage.map((item) => {
+                  const [x0, y0, x1, y1] = item.bbox
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="pde-text-target"
+                      style={{
+                        left: x0 * zoom,
+                        top: y0 * zoom,
+                        width: Math.max(8, (x1 - x0) * zoom),
+                        height: Math.max(8, (y1 - y0) * zoom),
+                      }}
+                      title={item.text}
+                      aria-label={`Edit PDF text: ${item.text.slice(0, 120)}`}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={() => beginPdfTextEdit(item)}
+                    />
+                  )
+                })}
+              </div>
+            )}
+
             {/* inline text editor — absolutely positioned over the canvas */}
-            {editAnn && editAnn.type === 'text' && (() => {
+            {editAnn && (editAnn.type === 'text' || editAnn.type === 'pdfText') && (() => {
               const rect = overlayRef.current?.getBoundingClientRect()
-              const wrapRect = wrapRef.current?.getBoundingClientRect()
-              if (!rect || !wrapRect) return null
+              const pageRect = canvasRef.current?.parentElement?.getBoundingClientRect()
+              if (!rect || !pageRect) return null
               const scaleX = rect.width / (overlayRef.current?.width || 1)
               const scaleY = rect.height / (overlayRef.current?.height || 1)
-              const left = rect.left - wrapRect.left + editAnn.x * scaleX
-              const top = rect.top - wrapRect.top + (editAnn.y - editAnn.size) * scaleY
+              const isPdfText = editAnn.type === 'pdfText'
+              const [x0, y0, x1] = isPdfText ? editAnn.bbox : []
+              const fontName = isPdfText ? getEditorFont(editAnn.font) : editAnn.font
+              const fontSize = (isPdfText ? editAnn.size * zoom : editAnn.size) * scaleX
+              const left = rect.left - pageRect.left + (isPdfText ? x0 * zoom : editAnn.x) * scaleX
+              const top = rect.top - pageRect.top + (isPdfText ? y0 * zoom : editAnn.y - editAnn.size) * scaleY
+              const width = Math.max(
+                isPdfText ? (x1 - x0) * zoom * scaleX : 40,
+                measureTextWidth(editAnn.text, fontSize, fontName, editAnn.bold, editAnn.italic) + 12,
+              )
               return (
-                <div
-                  contentEditable suppressContentEditableWarning
+                <input
+                  type="text"
+                  value={editAnn.text}
                   className="pde-inline-text"
                   style={{
                     left, top,
-                    fontFamily: editAnn.font,
-                    fontSize: editAnn.size * scaleX,
+                    width,
+                    fontFamily: fontName,
+                    fontSize,
                     fontWeight: editAnn.bold ? 'bold' : 'normal',
                     fontStyle: editAnn.italic ? 'italic' : 'normal',
                     color: editAnn.color,
-                    minWidth: 40, minHeight: editAnn.size * scaleX + 4,
+                    height: fontSize + 6,
+                    background: isPdfText ? '#fff' : 'transparent',
                   }}
-                  onInput={(e) => updateAnn(editAnn.id, { text: e.currentTarget.textContent })}
-                  onBlur={() => { setEditingId(null); drawOverlay() }}
-                  onKeyDown={(e) => { if (e.key === 'Escape') { setEditingId(null); drawOverlay() } e.stopPropagation() }}
-                  ref={(el) => { if (el && document.activeElement !== el) { el.focus(); const range = document.createRange(); range.selectNodeContents(el); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range) } }}
-                >
-                  {editAnn.text}
-                </div>
+                  onChange={(event) => updateAnn(editAnn.id, { text: event.currentTarget.value })}
+                  onBlur={() => finishTextEditing()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
+                    if (event.key === 'Escape') { event.preventDefault(); finishTextEditing(true) }
+                    event.stopPropagation()
+                  }}
+                  ref={(element) => {
+                    if (element && document.activeElement !== element) {
+                      element.focus()
+                      element.select()
+                    }
+                  }}
+                />
               )
             })()}
           </div>

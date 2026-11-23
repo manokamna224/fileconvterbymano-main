@@ -1,19 +1,5 @@
-import { useState, useRef } from 'react'
-
-function loadPdfJs() {
-  return new Promise((resolve, reject) => {
-    if (window.pdfjsLib) return resolve(window.pdfjsLib)
-    const s = document.createElement('script')
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
-    s.onload = () => {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
-      resolve(window.pdfjsLib)
-    }
-    s.onerror = reject
-    document.head.appendChild(s)
-  })
-}
+import { useState, useRef, useEffect } from 'react'
+import { convertFiles, downloadBlob, imageArchiveToPreviews } from '../conversionApi'
 
 export default function PdfToImage() {
   const [file, setFile] = useState(null)
@@ -27,8 +13,10 @@ export default function PdfToImage() {
   const [error, setError] = useState('')
   const inputRef = useRef()
 
+  useEffect(() => () => results.forEach(({ url }) => URL.revokeObjectURL(url)), [results])
+
   function pickFile(incoming) {
-    const f = Array.from(incoming).find((f) => f.type === 'application/pdf')
+    const f = Array.from(incoming).find((f) => /\.pdf$/i.test(f.name))
     if (!f) return alert('Please upload a PDF file.')
     setFile(f)
     setResults([])
@@ -42,55 +30,14 @@ export default function PdfToImage() {
     setDone(false)
     setError('')
     try {
-      const lib = await loadPdfJs()
-      const buf = await file.arrayBuffer()
-      const pdf = await lib.getDocument({ data: buf }).promise
-
-      // DPI → scale factor (PDF native = 72dpi)
-      const scale = parseInt(dpi) / 72
-
-      const mime =
-        format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg'
-      const ext = format === 'jpeg' ? 'jpg' : format
-
-      const imgs = []
-
-      for (let i = 1; i <= pdf.numPages; i++) {
-        setProgress(`Rendering page ${i} / ${pdf.numPages}…`)
-
-        const page = await pdf.getPage(i)
-        const viewport = page.getViewport({ scale })
-
-        const canvas = document.createElement('canvas')
-        canvas.width = viewport.width
-        canvas.height = viewport.height
-
-        const ctx = canvas.getContext('2d')
-
-        // White background (important for JPEG — no transparency)
-        ctx.fillStyle = '#ffffff'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-
-        await page.render({ canvasContext: ctx, viewport }).promise
-
-        // Quality: PNG = lossless, JPEG/WEBP = 0.96
-        const quality = format === 'png' ? 1 : 0.96
-        imgs.push({
-          url: canvas.toDataURL(mime, quality),
-          name: `${file.name.replace(/\.pdf$/i, '')}-page-${i}.${ext}`,
-        })
-      }
-
+      setProgress('Rendering PDF on the conversion server…')
+      const archive = await convertFiles([file], 'pdf-to-image', {
+        image_format: format,
+        dpi,
+      })
+      const imgs = await imageArchiveToPreviews(archive)
+      downloadBlob(archive, file.name.replace(/\.pdf$/i, '-images.zip'))
       setResults(imgs)
-
-      // Auto-download with small delay between each
-      for (const { url, name } of imgs) {
-        await new Promise((r) => setTimeout(r, 80))
-        const a = document.createElement('a')
-        a.href = url
-        a.download = name
-        a.click()
-      }
 
       setDone(true)
     } catch (e) {
@@ -106,9 +53,7 @@ export default function PdfToImage() {
     <div className="cv-wrap">
       <div>
         <div className="cv-title">📄 PDF → Image</div>
-        <div className="cv-subtitle">
-          Every PDF page rendered as a high-res image — exact same appearance as the PDF
-        </div>
+        <div className="cv-subtitle">Render PDF pages with PyMuPDF at up to 300 DPI and download them in a ZIP</div>
       </div>
 
       <div className="cv-card">
@@ -164,10 +109,10 @@ export default function PdfToImage() {
               value={dpi}
               onChange={(e) => setDpi(e.target.value)}
             >
-              <option value="72">72 dpi (screen)</option>
-              <option value="150">150 dpi (recommended)</option>
-              <option value="200">200 dpi (high quality)</option>
-              <option value="300">300 dpi (print quality)</option>
+              <option value="72">72 DPI (screen)</option>
+              <option value="150">150 DPI (recommended)</option>
+              <option value="200">200 DPI (high quality)</option>
+              <option value="300">300 DPI (print quality)</option>
             </select>
           </div>
         </div>
@@ -196,7 +141,7 @@ export default function PdfToImage() {
         </div>
 
         {done && (
-          <p className="cv-success">✅ {results.length} image(s) downloaded — pixel-perfect!</p>
+          <p className="cv-success">✅ {results.length} page image(s) downloaded.</p>
         )}
 
         {results.length > 0 && (

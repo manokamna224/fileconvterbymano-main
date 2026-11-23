@@ -209,6 +209,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
   font-size: 0.95rem;
 }
 
+.cv-error {
+  color: #b42318;
+  font-size: 0.9rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 /* Features strip */
 .cv-features {
   display: flex;

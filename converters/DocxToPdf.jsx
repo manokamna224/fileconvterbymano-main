@@ -1,6 +1,5 @@
 import { useState, useRef } from 'react'
-import { jsPDF } from 'jspdf'
-import { docxToCanvases } from './renderDocx'
+import { convertFiles, downloadBlob } from '../conversionApi'
 
 export default function DocxToPdf() {
   const [file, setFile] = useState(null)
@@ -14,7 +13,7 @@ export default function DocxToPdf() {
   function pickFile(incoming) {
     const f = Array.from(incoming).find(
       (f) =>
-        f.name.endsWith('.docx') ||
+      /\.docx$/i.test(f.name) ||
         f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     )
     if (!f) return alert('Please upload a .docx file.')
@@ -28,37 +27,9 @@ export default function DocxToPdf() {
     setDone(false)
     setError('')
     try {
-      const buf = await file.arrayBuffer()
-
-      // Render each page as a canvas screenshot — pixel-identical to the original
-      const canvases = await docxToCanvases(buf, setProgress)
-
-      setProgress('Building PDF…')
-
-      // A4 in pt: 595.28 × 841.89 — but we use the canvas pixel ratio
-      const pdf = new jsPDF({ unit: 'px', format: 'a4', hotfixes: ['px_scaling'] })
-
-      for (let i = 0; i < canvases.length; i++) {
-        const canvas = canvases[i]
-        const imgData = canvas.toDataURL('image/jpeg', 0.95)
-
-        // Page dimensions in px (jsPDF px units)
-        const pdfW = pdf.internal.pageSize.getWidth()
-        const pdfH = (canvas.height / canvas.width) * pdfW
-
-        if (i === 0) {
-          // Resize first page to match
-          pdf.internal.pageSize.width = pdfW
-          pdf.internal.pageSize.height = pdfH
-        } else {
-          pdf.addPage([pdfW, pdfH])
-          pdf.internal.pageSize.height = pdfH
-        }
-
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfW, pdfH)
-      }
-
-      pdf.save(file.name.replace(/\.docx$/i, '.pdf'))
+      setProgress('Converting with LibreOffice…')
+      const pdf = await convertFiles([file], 'docx-to-pdf')
+      downloadBlob(pdf, file.name.replace(/\.docx$/i, '.pdf'))
       setDone(true)
     } catch (e) {
       console.error(e)
@@ -74,7 +45,7 @@ export default function DocxToPdf() {
       <div>
         <div className="cv-title">📝 DOCX → PDF</div>
         <div className="cv-subtitle">
-          Converts your Word document visually — fonts, sizes, tables, images all preserved exactly
+          Converts DOCX using LibreOffice on the conversion server
         </div>
       </div>
 
@@ -134,7 +105,7 @@ export default function DocxToPdf() {
           </button>
         </div>
 
-        {done && <p className="cv-success">✅ PDF downloaded — identical to original!</p>}
+        {done && <p className="cv-success">✅ PDF downloaded successfully.</p>}
       </div>
     </div>
   )
