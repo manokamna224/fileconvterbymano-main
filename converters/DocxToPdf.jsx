@@ -65,7 +65,7 @@ export default function DocxToPdf() {
             type="file"
             accept=".docx"
             hidden
-            onChange={(e) => pickFile(e.target.files)}
+            onChange={(e) => { pickFile(e.target.files); e.target.value = '' }}
           />
         </div>
 

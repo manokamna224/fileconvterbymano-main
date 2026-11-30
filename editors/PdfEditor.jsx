@@ -74,7 +74,7 @@ function UploadScreen({ onFile }) {
           <div className="cv-drop-icon">📄</div>
           <p className="cv-drop-text">Click or drag a PDF here to start editing</p>
           <p className="cv-drop-sub">PDF text detection and replacement use your configured conversion server</p>
-          <input ref={ref} type="file" accept=".pdf" hidden onChange={(e) => pick(e.target.files)} />
+          <input ref={ref} type="file" accept=".pdf" hidden onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
         </div>
         <div className="cv-note">
           ✨ Click a detected text line to replace it. Text detection and replacement send the PDF to your configured conversion server. Scanned pages require OCR.
@@ -618,15 +618,15 @@ export default function PdfEditor() {
     } else if (tool === 'highlight') {
       const w = x - sx, h = y - sy
       if (Math.abs(w) > 4 && Math.abs(h) > 4)
-        commitAnn({ id: uid(), type: 'highlight', page: pageNum, x: sx, y: sy, w, h, color: hlColor, opacity: 1 })
+        commitAnn({ id: uid(), type: 'highlight', page: pageNum, x: w < 0 ? x : sx, y: h < 0 ? y : sy, w: Math.abs(w), h: Math.abs(h), color: hlColor, opacity: 1 })
     } else if (tool === 'rect') {
       const w2 = x - sx, h2 = y - sy
       if (Math.abs(w2) > 4 && Math.abs(h2) > 4)
-        commitAnn({ id: uid(), type: 'rect', page: pageNum, x: sx, y: sy, w: shapeWidth, w2, h2, color: shapeColor, fill: shapeFill, opacity: 1 })
+        commitAnn({ id: uid(), type: 'rect', page: pageNum, x: w2 < 0 ? x : sx, y: h2 < 0 ? y : sy, w: shapeWidth, w2: Math.abs(w2), h2: Math.abs(h2), color: shapeColor, fill: shapeFill, opacity: 1 })
     } else if (tool === 'ellipse') {
       const w2 = x - sx, h2 = y - sy
       if (Math.abs(w2) > 4 && Math.abs(h2) > 4)
-        commitAnn({ id: uid(), type: 'ellipse', page: pageNum, x: sx, y: sy, w: shapeWidth, w2, h2, color: shapeColor, fill: shapeFill, opacity: 1 })
+        commitAnn({ id: uid(), type: 'ellipse', page: pageNum, x: w2 < 0 ? x : sx, y: h2 < 0 ? y : sy, w: shapeWidth, w2: Math.abs(w2), h2: Math.abs(h2), color: shapeColor, fill: shapeFill, opacity: 1 })
     } else if (tool === 'line') {
       if (Math.abs(x - sx) > 4 || Math.abs(y - sy) > 4)
         commitAnn({ id: uid(), type: 'line', page: pageNum, x1: sx, y1: sy, x2: x, y2: y, color: shapeColor, w: shapeWidth, opacity: 1 })

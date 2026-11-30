@@ -7,6 +7,7 @@ export default function PptToPdf() {
   const [converting, setConverting] = useState(false)
   const [done, setDone] = useState(false)
   const [progress, setProgress] = useState('')
+  const [error, setError] = useState('')
   const inputRef = useRef()
 
   function pickFile(files) {
@@ -15,11 +16,11 @@ export default function PptToPdf() {
       f.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     )
     if (!f) return alert('Please upload a .pptx file.')
-    setFile(f); setDone(false)
+    setFile(f); setDone(false); setError('')
   }
 
   async function convert() {
-    setConverting(true); setDone(false)
+    setConverting(true); setDone(false); setError('')
     try {
       setProgress('Converting with LibreOffice…')
       const pdf = await convertFiles([file], 'ppt-to-pdf')
@@ -27,7 +28,7 @@ export default function PptToPdf() {
       setDone(true)
     } catch (e) {
       console.error(e)
-      alert('Conversion failed: ' + e.message)
+      setError('Conversion failed: ' + e.message)
     } finally {
       setConverting(false); setProgress('')
     }
@@ -55,7 +56,7 @@ export default function PptToPdf() {
           <div className="cv-drop-icon">📊</div>
           <p className="cv-drop-text">Drag & drop a PPTX file here</p>
           <p className="cv-drop-sub">or click to browse (.ppt, .pptx)</p>
-          <input ref={inputRef} type="file" accept=".ppt,.pptx" hidden onChange={(e) => pickFile(e.target.files)} />
+          <input ref={inputRef} type="file" accept=".ppt,.pptx" hidden onChange={(e) => { pickFile(e.target.files); e.target.value = '' }} />
         </div>
 
         {file && (
@@ -69,6 +70,7 @@ export default function PptToPdf() {
         )}
 
         {converting && progress && <p style={{ color: '#a89fff', fontSize: '0.88rem' }}>⏳ {progress}</p>}
+        {error && <p className="cv-error">❌ {error}</p>}
 
         <div className="cv-actions">
           {file && <button className="cv-btn-clear" onClick={() => { setFile(null); setDone(false) }}>Clear</button>}

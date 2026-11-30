@@ -53,7 +53,7 @@ export default function PdfToDocx() {
           <div className="cv-drop-icon">📋</div>
           <p className="cv-drop-text">Drag & drop a PDF here</p>
           <p className="cv-drop-sub">or click to browse</p>
-          <input ref={inputRef} type="file" accept=".pdf" hidden onChange={(e) => pickFile(e.target.files)} />
+          <input ref={inputRef} type="file" accept=".pdf" hidden onChange={(e) => { pickFile(e.target.files); e.target.value = '' }} />
         </div>
 
         {file && (

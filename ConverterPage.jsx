@@ -148,7 +148,7 @@ export default function ConverterPage({ onLoginClick, user }) {
               accept={config[mode].accept}
               multiple={mode === 'jpg-to-pdf'}
               hidden
-              onChange={(e) => handleFiles(e.target.files)}
+              onChange={(e) => { handleFiles(e.target.files); e.target.value = '' }}
             />
           </div>
 

@@ -72,7 +72,7 @@ export default function PdfToImage() {
             type="file"
             accept=".pdf"
             hidden
-            onChange={(e) => pickFile(e.target.files)}
+            onChange={(e) => { pickFile(e.target.files); e.target.value = '' }}
           />
         </div>
 

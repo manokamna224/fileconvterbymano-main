@@ -243,7 +243,7 @@ export default function DocxEditor() {
             <div className="cv-drop-icon">📄</div>
             <p className="cv-drop-text">Open a DOCX to edit</p>
             <p className="cv-drop-sub">Drag & drop or click to browse</p>
-            <input ref={fileInputRef} type="file" accept=".docx" hidden onChange={(e) => pickFile(e.target.files)} />
+            <input ref={fileInputRef} type="file" accept=".docx" hidden onChange={(e) => { pickFile(e.target.files); e.target.value = '' }} />
           </div>
           <div style={{ textAlign: 'center' }}>
             <button className="cv-btn-convert" onClick={newDoc} style={{ margin: '0 auto' }}>📝 Create New Document</button>

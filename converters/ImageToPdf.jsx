@@ -1,8 +1,8 @@
 import { useState, useRef } from 'react'
 import { convertFiles, downloadBlob } from '../conversionApi'
 
-const ACCEPT = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tiff'
-const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp', 'image/gif', 'image/tiff']
+const ACCEPT = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff'
+const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp', 'image/gif', 'image/tiff', 'image/tif']
 
 export default function ImageToPdf() {
   const [files, setFiles] = useState([])
@@ -15,7 +15,9 @@ export default function ImageToPdf() {
   const inputRef = useRef()
 
   function addFiles(incoming) {
-    const valid = Array.from(incoming).filter((f) => TYPES.includes(f.type))
+    const valid = Array.from(incoming).filter((f) =>
+      TYPES.includes(f.type) || /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i.test(f.name)
+    )
     if (!valid.length) return alert('Please upload image files (JPG, PNG, WEBP, BMP, GIF).')
     setFiles((p) => [...p, ...valid])
     setDone(false)
@@ -66,7 +68,7 @@ export default function ImageToPdf() {
             accept={ACCEPT}
             multiple
             hidden
-            onChange={(e) => addFiles(e.target.files)}
+            onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
           />
         </div>
 
