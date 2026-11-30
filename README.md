@@ -37,6 +37,8 @@ The included Docker setup processes PDFs locally. When using a separately hosted
 
 For a separately hosted frontend such as Netlify, set the build environment variable `VITE_CONVERSION_API_URL` to the API's base URL including `/api`, for example `https://converter.example.com/api`. Set the API container's `CORS_ORIGINS` to the exact frontend origin (for example `https://converter.example.com`) and configure HTTPS, access controls, and request limits at the hosting proxy. Rebuild the frontend after changing its variable.
 
+For Render with separate frontend and API services, set `VITE_CONVERSION_API_URL` in the frontend service to the API's **public HTTPS URL ending in `/api`** (for example `https://file-converter-api.onrender.com/api`) and redeploy the frontend. The default `/api` value is only for the included Docker Compose proxy; it will send requests to the frontend's Nginx instead of a separate Render API. Set the API service's `CORS_ORIGINS` to the exact frontend `onrender.com` origin.
+
 The frontend Docker image can also run without a Compose `api` service; its Nginx proxy resolves the Compose hostname only when an `/api` request arrives. When hosting the frontend separately, build it with the API's absolute URL in `VITE_CONVERSION_API_URL` so requests go directly to that API.
 
 The conversion and PDF text endpoints require a Firebase ID token and are limited to 10 requests per authenticated user per minute by default. This in-memory limit is per API process; for multi-instance production deployments, also configure a shared rate limiter or a trusted edge/API gateway. The UI sends uploaded files to the configured API; deploy it only where you trust the operator and its infrastructure.

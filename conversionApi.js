@@ -27,6 +27,9 @@ function getErrorMessage(body, status) {
     } catch {
       // Use the raw response when the server does not return JSON.
     }
+    if (/^\s*<(?:!doctype html|html|head|body)\b/i.test(body)) {
+      return `The conversion API returned an HTML error (HTTP ${status}). Check its URL and service health.`
+    }
     return body
   }
   return `Conversion failed (${status}).`
