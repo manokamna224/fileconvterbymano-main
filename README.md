@@ -50,7 +50,7 @@ The Firebase Web SDK and authentication flows are configured in `firebase.js` fo
 Before using authentication in development or production:
 
 1. In the Firebase console, open **Authentication → Sign-in method** and enable **Email/Password** and **Google**. Choose a support email when prompted for Google.
-2. Under **Authentication → Settings → Authorized domains**, add the exact domain serving the frontend. Keep `localhost` for local development.
+2. Under **Authentication → Settings → Authorized domains**, add the frontend hostname (without `https://` or a path), such as `your-site.onrender.com`. Add the frontend domain, not the separate API domain. Keep `localhost` for local development.
 3. Configure the API's Firebase Admin credentials. On Google Cloud, use an attached service identity. For local Docker, copy `.env.example` to `.env` and set `FIREBASE_SERVICE_ACCOUNT_JSON` to compact service-account JSON from the same Firebase project. Never commit service-account credentials.
 4. Deploy the frontend over HTTPS, then test email/password sign-up, Google sign-in, password reset, sign-out, and an API conversion from that domain.
 

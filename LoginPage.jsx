@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth'
 import { auth, googleProvider } from './firebase'
+import { getGoogleSignInErrorMessage } from './firebaseAuthErrors'
 import './LoginPage.css'
 
 export default function LoginPage({ onLogin, onSignUp, onForgot }) {
@@ -45,9 +46,8 @@ export default function LoginPage({ onLogin, onSignUp, onForgot }) {
     try {
       await signInWithPopup(auth, googleProvider)
       onLogin()
-    } catch (err) {
-      if (err.code !== 'auth/popup-closed-by-user')
-        setFirebaseError('Google sign-in failed. Please try again.')
+    } catch (error) {
+      setFirebaseError(getGoogleSignInErrorMessage(error))
     } finally {
       setGoogleLoading(false)
     }
