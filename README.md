@@ -39,6 +39,18 @@ For a separately hosted frontend such as Netlify, set the build environment vari
 
 Do not expose an unauthenticated conversion API to the public internet without suitable access controls and rate limiting. The included limits reduce resource use but are not a substitute for protecting a public service. The UI sends uploaded files to the configured API; deploy it only where you trust the operator and its infrastructure.
 
+## Firebase Authentication setup
+
+The Firebase Web SDK and authentication flows are already configured in `firebase.js` for the registered web app. The app supports email/password sign-up and sign-in, Google sign-in, password reset, and sign-out. Authentication is optional; it does not restrict access to conversion tools or protect the conversion API.
+
+Before using authentication in development or production:
+
+1. In the Firebase console, open **Authentication → Sign-in method** and enable **Email/Password** and **Google**. Choose a support email when prompted for Google.
+2. Under **Authentication → Settings → Authorized domains**, add the exact domain serving the frontend. Keep `localhost` for local development.
+3. Deploy the frontend over HTTPS, then test email/password sign-up, Google sign-in, password reset, and sign-out from that domain.
+
+The Firebase web-app configuration in `firebase.js` is client-side configuration, not a service-account credential. Do not put Firebase Admin SDK keys or service-account files in the frontend.
+
 ## Local frontend development
 
 Install Node.js 22+ and Python 3.12+, then start the API and frontend in separate terminals:
