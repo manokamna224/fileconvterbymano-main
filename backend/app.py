@@ -1,32 +1,45 @@
 import io
 import json
 import logging
+import math
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import warnings
 import zipfile
+from collections import deque
 from pathlib import Path
 
 import fitz
+import firebase_admin
 import img2pdf
+from firebase_admin import auth as firebase_auth
+from firebase_admin import credentials
+from firebase_admin.exceptions import FirebaseError
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from google.auth.exceptions import DefaultCredentialsError
 from fastapi.responses import FileResponse, Response
 from PIL import Image
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import JSONResponse
 
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("file-converter")
 
+FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "file-converter-6f6eb")
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "200"))
 MAX_PDF_TEXT_EDITS = 5000
 CONVERSION_TIMEOUT_SECONDS = int(os.getenv("CONVERSION_TIMEOUT_SECONDS", "120"))
+RATE_LIMIT_REQUESTS_PER_MINUTE = int(os.getenv("RATE_LIMIT_REQUESTS_PER_MINUTE", "10"))
+RATE_LIMIT_WINDOW_SECONDS = 60
 MAX_RENDER_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = MAX_RENDER_PIXELS
 warnings.filterwarnings("error", category=Image.DecompressionBombWarning)
@@ -39,16 +52,179 @@ ALLOWED_OPERATIONS = {
     "images-to-pdf": {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"},
 }
 IMAGE_FORMATS = {"jpeg", "png", "webp"}
+PROTECTED_API_PATHS = {"/api/convert", "/api/pdf/text", "/api/pdf/edit-text"}
+
+if RATE_LIMIT_REQUESTS_PER_MINUTE < 1:
+    raise ValueError("RATE_LIMIT_REQUESTS_PER_MINUTE must be at least 1.")
+
+
+class FirebaseAdminUnavailable(Exception):
+    pass
+
+
+class InvalidFirebaseToken(Exception):
+    pass
+
+
+_firebase_app = None
+_firebase_app_lock = threading.Lock()
+
+
+def _get_firebase_app():
+    global _firebase_app
+    with _firebase_app_lock:
+        if _firebase_app is not None:
+            return _firebase_app
+
+        service_account_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON")
+        try:
+            credential = (
+                credentials.Certificate(json.loads(service_account_json))
+                if service_account_json
+                else credentials.ApplicationDefault()
+            )
+            _firebase_app = firebase_admin.initialize_app(
+                credential,
+                {"projectId": FIREBASE_PROJECT_ID},
+            )
+        except (DefaultCredentialsError, ValueError) as error:
+            logger.exception("Firebase Admin credentials are unavailable or invalid.")
+            raise FirebaseAdminUnavailable from error
+        return _firebase_app
+
+
+def _verify_firebase_id_token(token: str) -> dict:
+    try:
+        return firebase_auth.verify_id_token(
+            token,
+            app=_get_firebase_app(),
+            check_revoked=False,
+        )
+    except (firebase_auth.InvalidIdTokenError, ValueError) as error:
+        raise InvalidFirebaseToken from error
+    except FirebaseError as error:
+        logger.exception("Firebase ID token verification failed.")
+        raise FirebaseAdminUnavailable from error
+
+
+class SlidingWindowRateLimiter:
+    def __init__(self, limit: int, window_seconds: int):
+        self.limit = limit
+        self.window_seconds = window_seconds
+        self.requests: dict[str, deque[float]] = {}
+        self.lock = threading.Lock()
+        self.next_cleanup = 0.0
+
+    def check(self, key: str, now: float | None = None) -> int | None:
+        current_time = time.monotonic() if now is None else now
+        cutoff = current_time - self.window_seconds
+        with self.lock:
+            if current_time >= self.next_cleanup:
+                for existing_key, timestamps in list(self.requests.items()):
+                    while timestamps and timestamps[0] <= cutoff:
+                        timestamps.popleft()
+                    if not timestamps:
+                        del self.requests[existing_key]
+                self.next_cleanup = current_time + self.window_seconds
+
+            timestamps = self.requests.setdefault(key, deque())
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+            if len(timestamps) >= self.limit:
+                return max(1, math.ceil(self.window_seconds - (current_time - timestamps[0])))
+
+            timestamps.append(current_time)
+            return None
+
+
+rate_limiter = SlidingWindowRateLimiter(
+    RATE_LIMIT_REQUESTS_PER_MINUTE,
+    RATE_LIMIT_WINDOW_SECONDS,
+)
+
+
+class FirebaseAuthRateLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (
+            scope["type"] != "http"
+            or scope["path"] not in PROTECTED_API_PATHS
+            or scope["method"] == "OPTIONS"
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers", []))
+        authorization = headers.get(b"authorization", b"").decode("latin-1")
+        scheme, separator, token = authorization.partition(" ")
+        if (
+            not separator
+            or scheme.lower() != "bearer"
+            or not token
+            or token.strip() != token
+        ):
+            response = JSONResponse(
+                status_code=401,
+                content={"detail": "Sign in is required to use conversion services."},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+
+        try:
+            decoded_token = await run_in_threadpool(_verify_firebase_id_token, token)
+        except InvalidFirebaseToken:
+            response = JSONResponse(
+                status_code=401,
+                content={"detail": "Your sign-in session is invalid or expired. Please sign in again."},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+        except FirebaseAdminUnavailable:
+            response = JSONResponse(
+                status_code=503,
+                content={"detail": "Authentication service is temporarily unavailable."},
+            )
+            await response(scope, receive, send)
+            return
+
+        user_id = decoded_token.get("uid")
+        if not isinstance(user_id, str) or not user_id:
+            response = JSONResponse(
+                status_code=401,
+                content={"detail": "Your sign-in session is invalid. Please sign in again."},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+
+        retry_after = rate_limiter.check(user_id)
+        if retry_after is not None:
+            response = JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests. Please wait before trying again."},
+                headers={"Retry-After": str(retry_after)},
+            )
+            await response(scope, receive, send)
+            return
+
+        scope.setdefault("state", {})["firebase_user"] = decoded_token
+        await self.app(scope, receive, send)
+
 
 app = FastAPI(title="File Converter API", docs_url=None, redoc_url=None)
+app.add_middleware(FirebaseAuthRateLimitMiddleware)
 origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
 if origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
-        expose_headers=["X-Pdf-Edit-Warning"],
+        allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Retry-After", "X-Pdf-Edit-Warning"],
     )
 
 

@@ -24,7 +24,7 @@ const SECTIONS = [
 
 const FAQS = [
   { q: 'Where are files processed?',        a: 'Conversions upload files to the configured conversion server. The self-hosted Docker setup uses temporary files and removes them after the response. Only upload files to a server you trust.' },
-  { q: 'Do I need to create an account?',   a: 'No account is needed to use any converter or editor. Sign-in is optional and only used to save preferences.' },
+  { q: 'Do I need to create an account?',   a: 'Yes. Sign in with Firebase before using converters or editors. Files are processed by the configured conversion server and are not saved to your account.' },
   { q: 'What file formats are supported?',  a: 'The conversion tools support PDF, DOCX, PPT/PPTX, and JPG, PNG, WEBP, BMP, GIF, and TIFF images. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
   { q: 'Does it work on mobile?',           a: 'Yes — the entire app is fully responsive and works on phones and tablets.' },
   { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Scanned PDFs require OCR, which is not included.' },

@@ -5,8 +5,16 @@ from unittest.mock import patch
 
 import fitz
 from PIL import Image
+from fastapi.testclient import TestClient
 
-from app import ConversionError, _check_pdf_pages, _images_to_pdf, _render_pdf
+from app import (
+    ConversionError,
+    SlidingWindowRateLimiter,
+    _check_pdf_pages,
+    _images_to_pdf,
+    _render_pdf,
+    app,
+)
 
 
 class ConversionHelpersTests(unittest.TestCase):
@@ -85,6 +93,53 @@ class ConversionHelpersTests(unittest.TestCase):
         with patch("app.MAX_PDF_PAGES", 1):
             with self.assertRaises(ConversionError):
                 _check_pdf_pages(pdf_path)
+
+
+class AuthenticationAndRateLimitTests(unittest.TestCase):
+    def test_health_endpoint_is_public_but_conversion_requires_authentication(self):
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/api/health").status_code, 200)
+
+            response = client.post("/api/convert")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["detail"], "Sign in is required to use conversion services.")
+
+    def test_verified_firebase_token_reaches_conversion_route(self):
+        with patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}):
+            with TestClient(app) as client:
+                response = client.post(
+                    "/api/convert",
+                    headers={"Authorization": "Bearer test-token"},
+                    data={"operation": "unsupported"},
+                    files={"files": ("test.txt", b"test", "text/plain")},
+                )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Unsupported conversion.")
+
+    def test_rate_limited_api_response_includes_retry_after(self):
+        with (
+            patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
+            patch("app.rate_limiter.check", return_value=12),
+            TestClient(app) as client,
+        ):
+            response = client.post(
+                "/api/convert",
+                headers={"Authorization": "Bearer test-token"},
+            )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["retry-after"], "12")
+
+    def test_sliding_window_rate_limit_is_per_user_and_expires(self):
+        limiter = SlidingWindowRateLimiter(limit=2, window_seconds=10)
+
+        self.assertIsNone(limiter.check("user-a", now=0))
+        self.assertIsNone(limiter.check("user-a", now=1))
+        self.assertEqual(limiter.check("user-a", now=2), 8)
+        self.assertIsNone(limiter.check("user-b", now=2))
+        self.assertIsNone(limiter.check("user-a", now=10))
 
 
 if __name__ == "__main__":

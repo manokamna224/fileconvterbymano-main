@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { auth } from './firebase'
 
 const API_BASE = (import.meta.env.VITE_CONVERSION_API_URL || '/api').replace(/\/$/, '')
 
@@ -31,6 +32,15 @@ function getErrorMessage(body, status) {
   return `Conversion failed (${status}).`
 }
 
+async function authenticatedFetch(path, options) {
+  const user = auth.currentUser
+  if (!user) throw new Error('Sign in is required to use conversion services.')
+
+  const headers = new Headers(options.headers)
+  headers.set('Authorization', `Bearer ${await user.getIdToken()}`)
+  return fetch(`${API_BASE}${path}`, { ...options, headers })
+}
+
 export async function convertFiles(files, operation, options = {}) {
   const form = new FormData()
   for (const file of files) form.append('files', file, file.name)
@@ -39,7 +49,7 @@ export async function convertFiles(files, operation, options = {}) {
     form.append(key, String(value))
   }
 
-  const response = await fetch(`${API_BASE}/convert`, { method: 'POST', body: form })
+  const response = await authenticatedFetch('/convert', { method: 'POST', body: form })
   if (!response.ok) {
     throw new Error(getErrorMessage(await response.text(), response.status))
   }
@@ -55,7 +65,7 @@ export async function convertFiles(files, operation, options = {}) {
 export async function extractPdfText(file) {
   const form = new FormData()
   form.append('file', file, file.name)
-  const response = await fetch(`${API_BASE}/pdf/text`, { method: 'POST', body: form })
+  const response = await authenticatedFetch('/pdf/text', { method: 'POST', body: form })
   if (!response.ok) {
     throw new Error(getErrorMessage(await response.text(), response.status))
   }
@@ -71,7 +81,7 @@ export async function applyPdfTextEdits(file, edits) {
   const form = new FormData()
   form.append('file', file, file.name)
   form.append('edits', JSON.stringify(edits))
-  const response = await fetch(`${API_BASE}/pdf/edit-text`, { method: 'POST', body: form })
+  const response = await authenticatedFetch('/pdf/edit-text', { method: 'POST', body: form })
   if (!response.ok) {
     throw new Error(getErrorMessage(await response.text(), response.status))
   }

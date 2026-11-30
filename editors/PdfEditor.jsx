@@ -69,7 +69,7 @@ function UploadScreen({ onFile }) {
           onClick={() => ref.current.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files) }}
+          onDrop={(e) => { e.prentDefault(); setDrag(false); pick(e.dataTransfer.files) }}
         >
           <div className="cv-drop-icon">📄</div>
           <p className="cv-drop-text">Click or drag a PDF here to start editing</p>

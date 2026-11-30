@@ -37,19 +37,22 @@ The included Docker setup processes PDFs locally. When using a separately hosted
 
 For a separately hosted frontend such as Netlify, set the build environment variable `VITE_CONVERSION_API_URL` to the API's base URL including `/api`, for example `https://converter.example.com/api`. Set the API container's `CORS_ORIGINS` to the exact frontend origin (for example `https://converter.example.com`) and configure HTTPS, access controls, and request limits at the hosting proxy. Rebuild the frontend after changing its variable.
 
-Do not expose an unauthenticated conversion API to the public internet without suitable access controls and rate limiting. The included limits reduce resource use but are not a substitute for protecting a public service. The UI sends uploaded files to the configured API; deploy it only where you trust the operator and its infrastructure.
+The frontend Docker image can also run without a Compose `api` service; its Nginx proxy resolves the Compose hostname only when an `/api` request arrives. When hosting the frontend separately, build it with the API's absolute URL in `VITE_CONVERSION_API_URL` so requests go directly to that API.
+
+The conversion and PDF text endpoints require a Firebase ID token and are limited to 10 requests per authenticated user per minute by default. This in-memory limit is per API process; for multi-instance production deployments, also configure a shared rate limiter or a trusted edge/API gateway. The UI sends uploaded files to the configured API; deploy it only where you trust the operator and its infrastructure.
 
 ## Firebase Authentication setup
 
-The Firebase Web SDK and authentication flows are already configured in `firebase.js` for the registered web app. The app supports email/password sign-up and sign-in, Google sign-in, password reset, and sign-out. Authentication is optional; it does not restrict access to conversion tools or protect the conversion API.
+The Firebase Web SDK and authentication flows are configured in `firebase.js` for the registered web app. The app supports email/password sign-up and sign-in, Google sign-in, password reset, and sign-out. Users must sign in before accessing the app, and the API independently verifies Firebase ID tokens with the Firebase Admin SDK.
 
 Before using authentication in development or production:
 
 1. In the Firebase console, open **Authentication → Sign-in method** and enable **Email/Password** and **Google**. Choose a support email when prompted for Google.
 2. Under **Authentication → Settings → Authorized domains**, add the exact domain serving the frontend. Keep `localhost` for local development.
-3. Deploy the frontend over HTTPS, then test email/password sign-up, Google sign-in, password reset, and sign-out from that domain.
+3. Configure the API's Firebase Admin credentials. On Google Cloud, use an attached service identity. For local Docker, copy `.env.example` to `.env` and set `FIREBASE_SERVICE_ACCOUNT_JSON` to compact service-account JSON from the same Firebase project. Never commit service-account credentials.
+4. Deploy the frontend over HTTPS, then test email/password sign-up, Google sign-in, password reset, sign-out, and an API conversion from that domain.
 
-The Firebase web-app configuration in `firebase.js` is client-side configuration, not a service-account credential. Do not put Firebase Admin SDK keys or service-account files in the frontend.
+The Firebase web-app configuration in `firebase.js` is client-side configuration, not a service-account credential. Do not put Firebase Admin SDK keys or service-account files in the frontend. The public `/api/health` endpoint does not require authentication.
 
 ## Local frontend development
 
