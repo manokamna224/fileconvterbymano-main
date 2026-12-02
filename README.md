@@ -29,7 +29,7 @@ Office-to-PDF rendering depends on installed fonts and LibreOffice. It is not gu
 
 ## PDF editor text replacement
 
-Choose **Edit text**, then click a selectable text run to replace it. The editor sends the PDF to the configured API for text extraction and replacement. The API redacts the selected text and redraws it using its embedded font when available; a standard font substitute may be used otherwise. Replacements do not reflow paragraphs, and white redaction boxes may not match colored or image backgrounds. Scanned pages need OCR, which is not included. Other annotation tools remain browser-based.
+Choose **Edit text**, then click a selectable text run to replace it. The editor first uses the configured API for text extraction and replacement. If the API is unavailable, the browser attempts text extraction and applies replacements locally. Local replacements use a white background and a standard font, so they may not match colored or image backgrounds, original fonts, or reflow paragraphs. API-based replacements may also use a substitute font when the original font is unavailable. Scanned pages need OCR, which is not included. Other annotation tools remain browser-based.
 
 The included Docker setup processes PDFs locally. When using a separately hosted API, documents are sent to that API's operator; use an endpoint you trust.
 

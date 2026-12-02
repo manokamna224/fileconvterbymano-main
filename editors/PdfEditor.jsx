@@ -18,6 +18,43 @@ function loadPdfJs() {
   })
 }
 
+async function extractPdfTextLocally(doc, pdfjsLib) {
+  const items = []
+  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+    const page = await doc.getPage(pageNumber)
+    if (page.rotate % 360 !== 0) continue
+    const viewport = page.getViewport({ scale: 1 })
+    const content = await page.getTextContent()
+    for (const [index, item] of content.items.entries()) {
+      if (!('str' in item) || !item.str.trim()) continue
+      const transform = pdfjsLib.Util.transform(viewport.transform, item.transform)
+      if (Math.abs(transform[1]) > 0.02 || transform[0] < 0) continue
+
+      const style = content.styles[item.fontName] || {}
+      const fontSize = Math.hypot(transform[2], transform[3])
+      const ascent = style.ascent ?? 0.8
+      const descent = style.descent ?? -0.2
+      const baseline = transform[5]
+      const height = Math.max(fontSize, Math.abs(item.height || 0))
+      const top = baseline - height * ascent
+      const bottom = baseline - height * descent
+      items.push({
+        id: `local:${pageNumber}:${index}`,
+        page: pageNumber,
+        text: item.str,
+        bbox: [transform[4], top, transform[4] + Math.abs(item.width), bottom],
+        origin: [transform[4], baseline],
+        font: style.fontFamily || 'Helvetica',
+        size: fontSize,
+        color: '#000000',
+        bold: false,
+        italic: false,
+      })
+    }
+  }
+  return items
+}
+
 /* ── helpers ── */
 function hexToRgb01(hex) {
   const h = hex.replace('#', '')
@@ -69,15 +106,15 @@ function UploadScreen({ onFile }) {
           onClick={() => ref.current.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.prentDefault(); setDrag(false); pick(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files) }}
         >
           <div className="cv-drop-icon">📄</div>
           <p className="cv-drop-text">Click or drag a PDF here to start editing</p>
-          <p className="cv-drop-sub">PDF text detection and replacement use your configured conversion server</p>
+          <p className="cv-drop-sub">PDF text editing uses your conversion server when available, with a browser fallback</p>
           <input ref={ref} type="file" accept=".pdf" hidden onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
         </div>
         <div className="cv-note">
-          ✨ Click a detected text line to replace it. Text detection and replacement send the PDF to your configured conversion server. Scanned pages require OCR.
+          ✨ Click a detected text line to replace it. Scanned pages require OCR.
         </div>
       </div>
     </div>
@@ -173,7 +210,16 @@ export default function PdfEditor() {
         if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
       } catch (error) {
         console.error(error)
-        setPdfTextNotice(`Text detection is unavailable: ${error.message}`)
+        try {
+          const items = await extractPdfTextLocally(doc, lib)
+          setPdfTextItems(items)
+          setPdfTextNotice(items.length
+            ? 'The conversion server is unavailable. Browser-based text editing is active; replacements may use a white background and a substitute font.'
+            : 'The conversion server is unavailable, and no selectable text was found. Scanned pages require OCR.')
+        } catch (fallbackError) {
+          console.error(fallbackError)
+          setPdfTextNotice(`Text detection failed: ${error.message}. Browser fallback failed: ${fallbackError.message}`)
+        }
       }
       // build thumbnails
       buildThumbs(doc, doc.numPages)
@@ -721,11 +767,19 @@ export default function PdfEditor() {
           text,
         }))
       let sourceFile = pdfFile
-      if (textEdits.length) {
-        setStatusMsg(`Updating ${textEdits.length} text line(s)…`)
-        const result = await applyPdfTextEdits(pdfFile, textEdits)
-        sourceFile = result.blob
-        if (result.warning) setPdfTextNotice(result.warning)
+      let localTextEdits = textEdits.filter((edit) => edit.id.startsWith('local:'))
+      const serverTextEdits = textEdits.filter((edit) => !edit.id.startsWith('local:'))
+      if (serverTextEdits.length) {
+        setStatusMsg(`Updating ${serverTextEdits.length} text line(s)…`)
+        try {
+          const result = await applyPdfTextEdits(pdfFile, serverTextEdits)
+          sourceFile = result.blob
+          if (result.warning) setPdfTextNotice(result.warning)
+        } catch (error) {
+          console.error(error)
+          localTextEdits = textEdits
+          setPdfTextNotice('The conversion server is unavailable. Text replacements were applied in the browser; white backgrounds and substitute fonts may be used.')
+        }
       }
 
       const { PDFDocument, rgb } = await import('pdf-lib')
@@ -761,7 +815,29 @@ export default function PdfEditor() {
         const scaleY = PH / vp.height
 
         for (const a of anns) {
-          if (a.type === 'pdfText') continue
+          if (a.type === 'pdfText') {
+            const edit = localTextEdits.find((item) => item.id === a.sourceId)
+            if (!edit) continue
+            const [x0, y0, x1, y1] = a.bbox
+            const color = hexToRgb01(a.color || '#000000')
+            page.drawRectangle({
+              x: x0 * scaleX,
+              y: PH - y1 * scaleY,
+              width: (x1 - x0) * scaleX,
+              height: (y1 - y0) * scaleY,
+              color: rgb(1, 1, 1),
+            })
+            if (a.text) {
+              page.drawText(a.text, {
+                x: a.origin[0] * scaleX,
+                y: PH - a.origin[1] * scaleY,
+                size: a.size,
+                font: pickFont(a.font || 'Helvetica', a.bold),
+                color: rgb(color.r, color.g, color.b),
+              })
+            }
+            continue
+          }
           const c = hexToRgb01(a.color || '#000000')
           const col = rgb(c.r, c.g, c.b)
           const op = a.opacity ?? 1
