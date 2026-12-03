@@ -30,6 +30,74 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.hp-root[data-theme="light"] {
+  --bg: #f5f6fb;
+  --bg2: #fff;
+  --bg3: #eceef6;
+  --border: rgba(25, 28, 55, 0.13);
+  --text: #202033;
+  --muted: #656780;
+  --muted2: #85869c;
+  background: var(--bg);
+  color: var(--text);
+}
+.hp-root[data-theme="light"] .hp-nav { background: rgba(255,255,255,0.96); }
+.hp-root[data-theme="light"] .hp-nav-brand,
+.hp-root[data-theme="light"] .hp-nav-links button:hover,
+.hp-root[data-theme="light"] .hp-section-header h2,
+.hp-root[data-theme="light"] .hp-fc-content h3 { color: #202033; }
+.hp-root[data-theme="light"] .hp-nav-name,
+.hp-root[data-theme="light"] .hp-back-btn-nav,
+.hp-root[data-theme="light"] .hp-cta-secondary { color: #393a50; }
+.hp-root[data-theme="light"] .hp-hero { background: linear-gradient(160deg, #f8f8ff 0%, #ebe7ff 55%, #eef5ff 100%); }
+.hp-root[data-theme="light"] .hp-hero h1 { color: #202033; }
+.hp-root[data-theme="light"] .hp-hero p,
+.hp-root[data-theme="light"] .hp-stat label { color: #656780; }
+.hp-root[data-theme="light"] .hp-stat,
+.hp-root[data-theme="light"] .hp-featured-card,
+.hp-root[data-theme="light"] .hp-tool-card { background: rgba(255,255,255,0.78); border-color: var(--border); }
+.hp-root[data-theme="light"] .hp-tool-search input { background: #fff; color: #202033; }
+.hp-root[data-theme="light"] .hp-about { background: #eceef6; }
+.hp-root[data-theme="light"] .hp-faq-item { background: #fff; border-color: var(--border); }
+.hp-root[data-theme="light"] .hp-footer { background: #e9ebf4; }
+.hp-root[data-theme="light"] .hp-footer-brand,
+.hp-root[data-theme="light"] .hp-footer-col,
+.hp-root[data-theme="light"] .hp-footer-bottom { color: #393a50; }
+
+.seo-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f7f7fb;
+  color: #202033;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+.seo-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px max(24px, calc((100% - 1080px) / 2));
+  border-bottom: 1px solid #e4e5ef;
+  background: #fff;
+}
+.seo-nav > div { display: flex; align-items: center; gap: 20px; }
+.seo-nav a { color: #505168; text-decoration: none; }
+.seo-nav .seo-brand { color: #25243b; font-size: 1.08rem; font-weight: 800; }
+.seo-nav .seo-signin,
+.seo-cta { padding: 10px 16px; border-radius: 8px; background: #635bdb; color: #fff; font-weight: 700; }
+.seo-content { width: min(100% - 40px, 820px); margin: 72px auto; flex: 1; }
+.seo-content h1 { margin: 0 0 20px; font-size: clamp(2rem, 5vw, 3.2rem); line-height: 1.12; color: #202033; }
+.seo-content h2 { margin: 30px 0 8px; font-size: 1.25rem; }
+.seo-content p { max-width: 720px; margin: 0 0 18px; color: #5d5e72; line-height: 1.75; }
+.seo-content .seo-lead { color: #393a50; font-size: 1.2rem; }
+.seo-eyebrow { color: #635bdb !important; font-size: .78rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.seo-cta { display: inline-block; margin-top: 12px; text-decoration: none; }
+.seo-related { margin-top: 48px; }
+.seo-related ul { display: flex; flex-wrap: wrap; gap: 16px 28px; padding-left: 20px; }
+.seo-related a { color: #5148c7; }
+.seo-footer { padding: 24px; border-top: 1px solid #e4e5ef; text-align: center; color: #73748a; }
+
 /* ════════════════════════════════════════════
    ROOT
 ════════════════════════════════════════════ */
@@ -223,6 +291,27 @@ body {
 .hp-section-header.centered { text-align: center; }
 .hp-section-header h2 { font-size: clamp(1.3rem, 3vw, 1.55rem); font-weight: 800; color: #fff; margin-bottom: 6px; }
 .hp-section-header p  { color: var(--muted); font-size: 0.93rem; }
+.hp-tool-search {
+  display: grid;
+  gap: 7px;
+  width: min(100%, 440px);
+  margin: -12px 0 22px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.hp-tool-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255,255,255,0.06);
+  color: #fff;
+  font: inherit;
+}
+.hp-tool-search input::placeholder { color: #8585a4; }
+.hp-no-tools { color: var(--muted); }
 .hp-section-eyebrow {
   font-size: 0.72rem; font-weight: 700; letter-spacing: 1.5px;
   text-transform: uppercase; color: var(--accent); margin-bottom: 10px;

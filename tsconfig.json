@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "types": ["vite/client"]
+  },
+  "include": [
+    "App.tsx",
+    "main.tsx",
+    "HomePage.tsx",
+    "SeoPages.tsx",
+    "converters/PdfFormFiller.tsx",
+    "converters/PdfTools.tsx",
+    "converters/MoreConversions.tsx",
+    "vite.config.js"
+  ]
+}

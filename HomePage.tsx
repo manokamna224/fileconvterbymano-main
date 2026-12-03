@@ -1,15 +1,31 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import type { CSSProperties } from 'react'
+import type { User } from 'firebase/auth'
 import { signOut } from 'firebase/auth'
 import { auth } from './firebase'
-import ImageToPdf from './converters/ImageToPdf'
-import PdfToImage from './converters/PdfToImage'
-import DocxToPdf from './converters/DocxToPdf'
-import PdfToDocx from './converters/PdfToDocx'
-import DocxToImage from './converters/DocxToImage'
-import PptToPdf from './converters/PptToPdf'
-import PdfEditor from './editors/PdfEditor'
-import DocxEditor from './editors/DocxEditor'
 import './HomePage.css'
+
+const ImageToPdf = lazy(() => import('./converters/ImageToPdf'))
+const PdfToImage = lazy(() => import('./converters/PdfToImage'))
+const DocxToPdf = lazy(() => import('./converters/DocxToPdf'))
+const PdfToDocx = lazy(() => import('./converters/PdfToDocx'))
+const DocxToImage = lazy(() => import('./converters/DocxToImage'))
+const PptToPdf = lazy(() => import('./converters/PptToPdf'))
+const PdfTools = lazy(() => import('./converters/PdfTools'))
+const MoreConversions = lazy(() => import('./converters/MoreConversions'))
+const PdfEditor = lazy(() => import('./editors/PdfEditor'))
+const PdfFormFiller = lazy(() => import('./converters/PdfFormFiller'))
+const DocxEditor = lazy(() => import('./editors/DocxEditor'))
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: string }>
+}
+
+function accentStyle(color: string): CSSProperties & { '--accent': string } {
+  return { '--accent': color }
+}
 
 const SECTIONS = [
   { id: 'image-to-pdf',  icon: '🖼️', label: 'Image → PDF',   desc: 'JPG, PNG, WEBP, BMP, GIF → PDF',         color: '#6c63ff', component: ImageToPdf  },
@@ -18,57 +34,101 @@ const SECTIONS = [
   { id: 'pdf-to-docx',   icon: '📋', label: 'PDF → DOCX',    desc: 'PDF to editable Word document',           color: '#ff9800', component: PdfToDocx   },
   { id: 'docx-to-image', icon: '🗒️', label: 'DOCX → Image',  desc: 'Word pages → JPG / PNG images',           color: '#e91e63', component: DocxToImage },
   { id: 'ppt-to-pdf',    icon: '📊', label: 'PPT → PDF',     desc: 'PowerPoint slides to PDF',                color: '#ff5722', component: PptToPdf    },
+  { id: 'pdf-tools',     icon: '🧰', label: 'PDF Tools',      desc: 'Merge, split, reorder, rotate, protect, unlock, extract images and text', color: '#673ab7', component: PdfTools },
+  { id: 'pdf-form-filler', icon: '📝', label: 'PDF Form Filler', desc: 'Fill existing interactive PDF forms privately in your browser', color: '#3f51b5', component: PdfFormFiller },
+  { id: 'more-conversions', icon: '🧩', label: 'More Conversions', desc: 'OCR, HTML, Markdown, spreadsheet, HEIC, and presentation tools', color: '#009688', component: MoreConversions },
   { id: 'pdf-editor',    icon: '✏️', label: 'PDF Editor',    desc: 'Edit text, annotate, draw, sign PDFs',    color: '#2196f3', component: PdfEditor,  featured: true },
   { id: 'docx-editor',   icon: '📄', label: 'DOCX Editor',   desc: 'Full rich-text Word document editor',     color: '#4caf50', component: DocxEditor, featured: true },
 ]
 
 const FAQS = [
-  { q: 'Where are files processed?',        a: 'Conversions upload files to the configured conversion server. The self-hosted Docker setup uses temporary files and removes them after the response. Only upload files to a server you trust.' },
+  { q: 'Where are files processed?',        a: 'PDF merge, split, reorder, rotate, and form-filling tools process files in your browser. Other conversions upload files to the configured API, where the self-hosted Docker setup stores job files temporarily and removes them after the configured retention period. Only upload files to a server you trust.' },
   { q: 'Do I need to create an account?',   a: 'Yes. Sign in with Firebase before using converters or editors. Files are processed by the configured conversion server and are not saved to your account.' },
-  { q: 'What file formats are supported?',  a: 'The conversion tools support PDF, DOCX, PPT/PPTX, and JPG, PNG, WEBP, BMP, GIF, and TIFF images. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
+  { q: 'What file formats are supported?',  a: 'Tools support PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC/HEIF/AVIF, and common image formats. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
   { q: 'Does it work on mobile?',           a: 'Yes — the entire app is fully responsive and works on phones and tablets.' },
-  { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Scanned PDFs require OCR, which is not included.' },
-  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. The PDF is sent to your configured conversion API for text detection and replacement. Scanned pages need OCR, and complex backgrounds or unavailable fonts may not match perfectly.' },
+  { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Use the OCR conversion tools for scanned PDFs.' },
+  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. The PDF is sent to your configured conversion API for text detection and replacement. OCR scanned pages first; complex backgrounds or unavailable fonts may not match perfectly.' },
 ]
 
-export default function HomePage({ user, onLoginClick, onLogout }) {
-  const [activeSection, setActiveSection] = useState(null)
+export default function HomePage({ user, onLoginClick, onLogout }: {
+  user: User
+  onLoginClick: () => void
+  onLogout: () => void
+}) {
+  const navigate = useNavigate()
+  const { toolId } = useParams()
+  const activeSection = toolId || null
   const [menuOpen, setMenuOpen] = useState(false)
-  const [openFaq, setOpenFaq] = useState(null)
+  const [openFaq, setOpenFaq] = useState<number | null>(null)
+  const [toolSearch, setToolSearch] = useState('')
+  const [theme, setTheme] = useState(() => localStorage.getItem('fileconvert-theme') || 'dark')
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('fileconvert-theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    function captureInstallPrompt(event: Event) {
+      event.preventDefault()
+      setInstallPrompt(event as BeforeInstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
+  }, [])
 
   async function handleLogout() {
     await signOut(auth)
     onLogout()
   }
 
-  function scrollTo(id) {
+  function scrollTo(id: string) {
     setMenuOpen(false)
+    if (activeSection) navigate('/')
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  function openSection(id: string) {
+    navigate(`/tools/${id}`)
+  }
+
+  async function installApp() {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
   }
 
   const active = SECTIONS.find((s) => s.id === activeSection)
   const ActiveComponent = active?.component
+  const visibleConverters = SECTIONS.filter((section) => (
+    !section.featured
+    && `${section.label} ${section.desc}`.toLowerCase().includes(toolSearch.trim().toLowerCase())
+  ))
 
   /* ── Tool view ── */
   if (activeSection && ActiveComponent) {
     return (
-      <div className="hp-root">
+      <div className="hp-root" data-theme={theme}>
         <nav className="hp-nav">
-          <button className="hp-nav-brand" onClick={() => setActiveSection(null)}>
+          <button className="hp-nav-brand" onClick={() => navigate('/')}>
             <span className="hp-brand-icon">⇄</span>
             <span>FileConvert <span className="hp-pro-badge">PRO</span></span>
           </button>
-          <button className="hp-back-btn-nav" onClick={() => setActiveSection(null)}>← Back to Home</button>
+          <button className="hp-back-btn-nav" onClick={() => navigate('/')}>← Back to Home</button>
         </nav>
         <div className="hp-tool-view">
-          <ActiveComponent />
+          <Suspense fallback={<p role="status" className="hp-tool-loading">Loading tool…</p>}>
+            <ActiveComponent />
+          </Suspense>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="hp-root">
+    <div className="hp-root" data-theme={theme}>
 
       {/* ══ NAVBAR ══ */}
       <nav className="hp-nav">
@@ -85,11 +145,21 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
         </div>
 
         <div className="hp-nav-right">
+          <button
+            type="button"
+            className="hp-nav-btn hp-theme-toggle"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-pressed={theme === 'dark'}
+            onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+          </button>
+          {installPrompt && <button className="hp-nav-btn" onClick={installApp}>Install app</button>}
           {user ? (
             <div className="hp-nav-user">
               {user.photoURL
                 ? <img src={user.photoURL} alt="profile" className="hp-avatar" referrerPolicy="no-referrer" />
-                : <div className="hp-avatar-fallback">{(user.displayName || user.email)[0].toUpperCase()}</div>
+                : <div className="hp-avatar-fallback">{(user.displayName || user.email || 'U')[0].toUpperCase()}</div>
               }
               <span className="hp-nav-name">{user.displayName || user.email}</span>
               <button className="hp-nav-btn" onClick={handleLogout}>Sign Out</button>
@@ -123,14 +193,14 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
         <div className="hp-hero-inner">
           <div className="hp-hero-badge">🚀 All-in-One File Converter &amp; Editor</div>
           <h1>Convert &amp; Edit<br />Any File, Instantly</h1>
-          <p>PDF · Word · PowerPoint · Images — high-quality conversion and editing.<br />Files are processed by your configured server. No sign-up needed.</p>
+          <p>PDF · Word · PowerPoint · Images — high-quality conversion and editing.<br />Sign in to use tools; files are processed by your configured server.</p>
           <div className="hp-hero-ctas">
             <button className="hp-cta-primary" onClick={() => scrollTo('tools')}>Explore Tools →</button>
             <button className="hp-cta-secondary" onClick={() => scrollTo('about')}>Learn More</button>
           </div>
           <div className="hp-hero-stats">
-            <div className="hp-stat"><span>8+</span><label>Tools</label></div>
-            <div className="hp-stat"><span>10+</span><label>Formats</label></div>
+            <div className="hp-stat"><span>9+</span><label>Tools</label></div>
+            <div className="hp-stat"><span>30+</span><label>Operations</label></div>
             <div className="hp-stat"><span>100 MB</span><label>Upload limit</label></div>
             <div className="hp-stat"><span>300</span><label>Max image DPI</label></div>
           </div>
@@ -148,7 +218,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
         </div>
         <div className="hp-featured-grid">
           {SECTIONS.filter((s) => s.featured).map((s) => (
-            <button key={s.id} className="hp-featured-card" style={{ '--accent': s.color }} onClick={() => setActiveSection(s.id)}>
+            <button key={s.id} className="hp-featured-card" style={accentStyle(s.color)} onClick={() => openSection(s.id)}>
               <div className="hp-fc-icon">{s.icon}</div>
               <div className="hp-fc-content">
                 <h3>{s.label}</h3>
@@ -164,11 +234,20 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
       <section className="hp-section">
         <div className="hp-section-header">
           <h2>🔄 Converters</h2>
-          <p>Fast, lossless format conversions — no quality loss</p>
+          <p>Find a converter or PDF tool</p>
         </div>
+        <label className="hp-tool-search">
+          <span>Search tools</span>
+          <input
+            type="search"
+            value={toolSearch}
+            onChange={(event) => setToolSearch(event.target.value)}
+            placeholder="Search PDF, image, Word…"
+          />
+        </label>
         <div className="hp-tools-grid">
-          {SECTIONS.filter((s) => !s.featured).map((s) => (
-            <button key={s.id} className="hp-tool-card" style={{ '--accent': s.color }} onClick={() => setActiveSection(s.id)}>
+          {visibleConverters.map((s) => (
+            <button key={s.id} className="hp-tool-card" style={accentStyle(s.color)} onClick={() => openSection(s.id)}>
               <div className="hp-tc-top">
                 <span className="hp-tc-icon">{s.icon}</span>
                 <span className="hp-tc-label">{s.label}</span>
@@ -178,11 +257,12 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             </button>
           ))}
         </div>
+        {visibleConverters.length === 0 && <p className="hp-no-tools">No tools match “{toolSearch}”. Try another search.</p>}
       </section>
 
       {/* Trust chips */}
       <div className="hp-trust-strip">
-        {['🔒 Self-hostable processing', '🧹 Temporary file cleanup', '📦 Batch image support', '🖼️ Up to 300 DPI', '📱 Mobile friendly'].map((f) => (
+        {['🔒 Self-hostable processing', '🧹 Temporary file cleanup', '📦 Batch ZIP workflows', '🖼️ Up to 300 DPI', '📱 Mobile friendly'].map((f) => (
           <div key={f} className="hp-trust-chip">{f}</div>
         ))}
       </div>
@@ -198,7 +278,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             <p>
               FileConvert PRO combines server-side file conversion with browser-based document editors.
               Conversion files and PDFs opened in the PDF Editor are sent to the configured API; the included
-              Docker setup processes them locally and deletes temporary files after the response.
+              Docker setup processes them locally and removes queued job files after the configured retention period.
             </p>
             <p>
               For privacy, deploy the API on infrastructure you control and configure network access,
@@ -207,7 +287,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             <div className="hp-about-points">
               {[
                 { icon: '🔒', title: 'Self-hostable',         body: 'Run the conversion API and web app together using Docker Compose.' },
-                { icon: '🧹', title: 'Temporary processing',  body: 'Uploaded files are stored temporarily and removed after the response.' },
+                { icon: '🧹', title: 'Temporary processing',  body: 'Queued job files are stored temporarily and removed after their retention period.' },
                 { icon: '📝', title: 'Document editors',      body: 'PDF text replacement uses the configured API; other PDF annotations and DOCX editing run in the browser.' },
                 { icon: '🆓', title: 'Free forever',          body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
               ].map((p) => (
@@ -323,7 +403,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             <h4>Converters</h4>
             <ul>
               {SECTIONS.filter((s) => !s.featured).map((s) => (
-                <li key={s.id}><button onClick={() => setActiveSection(s.id)}>{s.label}</button></li>
+                <li key={s.id}><button onClick={() => openSection(s.id)}>{s.label}</button></li>
               ))}
             </ul>
           </div>
@@ -332,7 +412,7 @@ export default function HomePage({ user, onLoginClick, onLogout }) {
             <h4>Editors</h4>
             <ul>
               {SECTIONS.filter((s) => s.featured).map((s) => (
-                <li key={s.id}><button onClick={() => setActiveSection(s.id)}>{s.label}</button></li>
+                <li key={s.id}><button onClick={() => openSection(s.id)}>{s.label}</button></li>
               ))}
             </ul>
             <h4 style={{ marginTop: 20 }}>Navigate</h4>

@@ -1,0 +1,135 @@
+.pdf-tools {
+  width: min(100% - 32px, 760px);
+  margin: 40px auto;
+  color: #202033;
+}
+
+.pdf-tools-header {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.pdf-tools-header h1 {
+  margin-bottom: 8px;
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+}
+
+.pdf-tools-header p,
+.pdf-tools-description {
+  color: #66677a;
+  line-height: 1.6;
+}
+
+.pdf-tools-card {
+  display: grid;
+  gap: 14px;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid #e5e5f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 28px #25254a12;
+}
+
+.pdf-tools-label,
+.pdf-tools-field {
+  display: grid;
+  gap: 7px;
+  font-weight: 650;
+}
+
+.pdf-tools-select,
+.pdf-tools-field input,
+.pdf-tools-field select {
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cfd0df;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.pdf-tools-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  border: 2px dashed #b9b4ff;
+  border-radius: 12px;
+  background: #faf9ff;
+  color: #303044;
+  cursor: pointer;
+}
+
+.pdf-tools-dropzone:hover,
+.pdf-tools-dropzone:focus-visible {
+  border-color: #6c63ff;
+  outline: 2px solid #6c63ff44;
+}
+
+.pdf-tools-dropzone > span:first-child {
+  font-size: 2rem;
+}
+
+.pdf-tools-dropzone > span:last-child {
+  color: #6c6d7f;
+  font-size: 0.9rem;
+}
+
+.pdf-tools-files {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-tools-files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f6f6fb;
+  overflow-wrap: anywhere;
+}
+
+.pdf-tools-files button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: #5c55d6;
+  cursor: pointer;
+  font: inherit;
+}
+
+.pdf-tools-submit {
+  min-height: 46px;
+  border: 0;
+  border-radius: 9px;
+  background: #635bdb;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.pdf-tools-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pdf-tools-error,
+.pdf-tools-success {
+  margin: 0;
+  text-align: center;
+}
+
+.pdf-tools-error {
+  color: #b42318;
+}
+
+.pdf-tools-success {
+  color: #28743a;
+}

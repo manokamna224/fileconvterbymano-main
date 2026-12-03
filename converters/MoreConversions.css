@@ -1,0 +1,101 @@
+.more-conversions {
+  width: min(100% - 32px, 760px);
+  margin: 40px auto;
+  color: #202033;
+}
+
+.more-conversions > header {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.more-conversions > header h1 {
+  margin-bottom: 8px;
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+}
+
+.more-conversions > header p {
+  color: #66677a;
+  line-height: 1.6;
+}
+
+.more-conversions-card {
+  display: grid;
+  gap: 14px;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid #e5e5f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 28px #25254a12;
+}
+
+.more-conversions-card > label {
+  display: grid;
+  gap: 7px;
+  font-weight: 650;
+}
+.more-conversions-card > .more-conversions-batch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.more-conversions-batch input { width: 18px; height: 18px; }
+.more-conversions-file-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+.pdf-form-field { display: grid; gap: 7px; font-weight: 600; }
+
+.more-conversions-card select,
+.more-conversions-card input[type="file"] {
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #cfd0df;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.more-conversions-upload {
+  cursor: pointer;
+}
+
+.more-conversions-upload small {
+  color: #66677a;
+  font-weight: 400;
+}
+
+.more-conversions-filename {
+  overflow-wrap: anywhere;
+}
+
+.more-conversions-card > button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 9px;
+  background: #635bdb;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.more-conversions-card > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.more-conversions-error,
+.more-conversions-status {
+  margin: 0;
+  text-align: center;
+}
+
+.more-conversions-error { color: #b42318; }
+.more-conversions-status { color: #28743a; }

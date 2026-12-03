@@ -214,8 +214,8 @@ export default function PdfEditor() {
           const items = await extractPdfTextLocally(doc, lib)
           setPdfTextItems(items)
           setPdfTextNotice(items.length
-            ? 'The conversion server is unavailable. Browser-based text editing is active; replacements may use a white background and a substitute font.'
-            : 'The conversion server is unavailable, and no selectable text was found. Scanned pages require OCR.')
+            ? `Text service unavailable: ${error.message}. Browser-based text editing is active; replacements may use a white background and a substitute font.`
+            : `Text service unavailable: ${error.message}. No selectable text was found; scanned pages require OCR.`)
         } catch (fallbackError) {
           console.error(fallbackError)
           setPdfTextNotice(`Text detection failed: ${error.message}. Browser fallback failed: ${fallbackError.message}`)
@@ -778,7 +778,7 @@ export default function PdfEditor() {
         } catch (error) {
           console.error(error)
           localTextEdits = textEdits
-          setPdfTextNotice('The conversion server is unavailable. Text replacements were applied in the browser; white backgrounds and substitute fonts may be used.')
+          setPdfTextNotice(`Server text replacement failed: ${error.message}. Browser replacements may use white backgrounds and substitute fonts.`)
         }
       }
 

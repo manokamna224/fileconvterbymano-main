@@ -7,8 +7,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        libreoffice-core \
+       libreoffice-calc \
        libreoffice-writer \
        libreoffice-impress \
+       pandoc \
+       tesseract-ocr \
+       tesseract-ocr-eng \
+       tesseract-ocr-hin \
+       ghostscript \
+       qpdf \
        fonts-crosextra-carlito \
        fonts-crosextra-caladea \
        fonts-dejavu-core \
@@ -19,11 +26,12 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py .
+COPY app.py worker.py ./
+COPY converters ./converters
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /tmp/file-converter \
-    && chown -R appuser:appuser /app /tmp/file-converter
+    && mkdir -p /tmp/file-converter /data/jobs \
+    && chown -R appuser:appuser /app /tmp/file-converter /data/jobs
 USER 10001:10001
 
 EXPOSE 8000

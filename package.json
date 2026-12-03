@@ -5,7 +5,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint App.tsx main.tsx HomePage.tsx SeoPages.tsx converters/PdfTools.tsx converters/MoreConversions.tsx converters/PdfFormFiller.tsx",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run typecheck && npm run build"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
@@ -18,10 +22,20 @@
     "mammoth": "^1.12.0",
     "pdf-lib": "^1.17.1",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.28.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@typescript-eslint/eslint-plugin": "^8.19.1",
+    "@typescript-eslint/parser": "^8.19.1",
     "@vitejs/plugin-react": "^4.7.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react": "^7.37.2",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "typescript": "^5.7.3",
     "vite": "^7.0.0"
   }
 }
