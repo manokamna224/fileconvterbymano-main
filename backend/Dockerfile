@@ -26,7 +26,7 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py worker.py ./
+COPY app.py job_store.py worker.py render_start.py ./
 COPY converters ./converters
 
 RUN useradd --create-home --uid 10001 appuser \
