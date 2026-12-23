@@ -12,7 +12,21 @@
   flex-shrink: 0; gap: 12px; flex-wrap: wrap;
 }
 .dxe-topbar-left { display: flex; align-items: center; gap: 12px; }
+.dxe-topbar-center { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .dxe-topbar-right { display: flex; align-items: center; gap: 10px; }
+
+.dxe-page-nav-btn {
+  width: 30px; height: 30px; border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px; background: rgba(255,255,255,0.07); color: #ccc;
+  font-size: 1.1rem; cursor: pointer;
+}
+.dxe-page-nav-btn:disabled { opacity: 0.35; cursor: default; }
+.dxe-page-label { display: flex; align-items: center; gap: 5px; color: #b0b0cc; font-size: 0.88rem; }
+.dxe-page-input {
+  width: 48px; height: 30px; padding: 0 4px; border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px; background: rgba(255,255,255,0.07); color: #fff;
+  font: inherit; text-align: center;
+}
 
 .dxe-export-btn {
   padding: 8px 18px; background: linear-gradient(135deg, #6c63ff, #574fd6);
@@ -104,4 +118,8 @@
 @media (max-width: 900px) {
   .dxe-page-shadow { width: 100%; min-height: auto; }
   .dxe-editor { padding: 32px 24px; }
+}
+
+@media (max-width: 700px) {
+  .dxe-topbar-center { order: 1; width: 100%; }
 }

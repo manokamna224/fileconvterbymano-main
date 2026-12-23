@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import { convertFiles, downloadBlob } from '../conversionApi'
+import { runLocalPdfOperation, type LocalPdfOperation, type LocalPdfOptions } from './pdfLocalOperations'
+import ApiAvailabilityNotice from './ApiAvailabilityNotice'
+import { useApiAvailability } from '../apiAvailability'
 import './PdfTools.css'
 
 const OPERATIONS = [
@@ -8,16 +11,16 @@ const OPERATIONS = [
   { id: 'pdf-reorder', label: 'Reorder pages', description: 'Export every page in the order you enter.' },
   { id: 'pdf-rotate', label: 'Rotate pages', description: 'Rotate every page clockwise.' },
   { id: 'pdf-compress', label: 'Compress PDF', description: 'Remove unused objects and deflate document streams.' },
-  { id: 'pdf-extract-images', label: 'Extract images', description: 'Download embedded PDF images as a ZIP.' },
+  { id: 'pdf-extract-images', label: 'Extract images (local)', description: 'Download embedded PDF images as a ZIP without uploading the file.' },
   { id: 'pdf-protect', label: 'Protect PDF', description: 'Encrypt the PDF with a password.' },
   { id: 'pdf-unlock', label: 'Unlock PDF', description: 'Remove password encryption from a PDF you can open.' },
-  { id: 'pdf-watermark', label: 'Add watermark', description: 'Overlay text on each page.' },
-  { id: 'pdf-page-numbers', label: 'Add page numbers', description: 'Add a page number footer to each page.' },
-  { id: 'pdf-to-text', label: 'Extract text', description: 'Download searchable PDF text as a UTF-8 text file.' },
+  { id: 'pdf-watermark', label: 'Add watermark (local)', description: 'Overlay a configurable text watermark on each page without uploading the file.' },
+  { id: 'pdf-page-numbers', label: 'Add page numbers (local)', description: 'Add configurable page numbers without uploading the file.' },
+  { id: 'pdf-to-text', label: 'Extract text (local)', description: 'Download selectable PDF text as a UTF-8 text file without uploading the file.' },
 ] as const
 
 type PdfOperation = typeof OPERATIONS[number]['id']
-type PdfOptions = { pages: string; rotation: string; password: string; new_password: string; watermark?: string }
+type PdfOptions = LocalPdfOptions & { pages: string; rotation: string; password: string; new_password: string }
 const MAX_LOCAL_PDF_BYTES = 100 * 1024 * 1024
 const MAX_LOCAL_PDF_PAGES = 200
 
@@ -26,12 +29,26 @@ const OUTPUT_FILENAMES: Record<string, string> = {
   'pdf-split': 'split-pages.zip',
   'pdf-reorder': 'reordered.pdf',
   'pdf-extract-images': 'extracted-images.zip',
+  'pdf-to-text': 'extracted.txt',
+  'pdf-watermark': 'watermarked.pdf',
+  'pdf-page-numbers': 'numbered.pdf',
   'pdf-protect': 'protected.pdf',
   'pdf-unlock': 'unlocked.pdf',
-  'pdf-to-text': 'extracted.txt',
 }
 
-const BROWSER_OPERATIONS = new Set<PdfOperation>(['pdf-merge', 'pdf-split', 'pdf-reorder', 'pdf-rotate'])
+const LOCAL_OPERATIONS = new Set<LocalPdfOperation>([
+  'pdf-watermark',
+  'pdf-page-numbers',
+  'pdf-to-text',
+  'pdf-extract-images',
+])
+const BROWSER_OPERATIONS = new Set<PdfOperation>([
+  'pdf-merge',
+  'pdf-split',
+  'pdf-reorder',
+  'pdf-rotate',
+  ...LOCAL_OPERATIONS,
+])
 
 function pdfBlob(bytes: Uint8Array) {
   const buffer = new ArrayBuffer(bytes.byteLength)
@@ -116,20 +133,35 @@ async function runBrowserOperation(operation: PdfOperation, files: File[], optio
 }
 
 export default function PdfTools({ localOnly = false }: { localOnly?: boolean } = {}) {
+  const { apiStatus, apiAvailable } = useApiAvailability()
   const operationOptions = localOnly ? OPERATIONS.filter((item) => BROWSER_OPERATIONS.has(item.id)) : OPERATIONS
   const [operation, setOperation] = useState<PdfOperation>('pdf-merge')
   const [files, setFiles] = useState<File[]>([])
   const [pages, setPages] = useState('')
   const [rotation, setRotation] = useState('90')
   const [watermark, setWatermark] = useState('')
+  const [watermarkOpacity, setWatermarkOpacity] = useState('0.35')
+  const [watermarkFontSize, setWatermarkFontSize] = useState('48')
+  const [watermarkRotation, setWatermarkRotation] = useState('0')
+  const [watermarkColor, setWatermarkColor] = useState('#808080')
+  const [watermarkPosition, setWatermarkPosition] = useState('center')
+  const [watermarkDiagonal, setWatermarkDiagonal] = useState(true)
+  const [pageNumberStart, setPageNumberStart] = useState('1')
+  const [pageNumberFormat, setPageNumberFormat] = useState('number')
+  const [pageNumberVertical, setPageNumberVertical] = useState('bottom')
+  const [pageNumberHorizontal, setPageNumberHorizontal] = useState('center')
+  const [pageNumberFontSize, setPageNumberFontSize] = useState('12')
+  const [pageNumberMargin, setPageNumberMargin] = useState('24')
   const [password, setPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [progress, setProgress] = useState('')
+  const [apiFallbackAvailable, setApiFallbackAvailable] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const selectedOperation = operationOptions.find((item) => item.id === operation) || operationOptions[0]
+  const apiRequired = !BROWSER_OPERATIONS.has(operation)
 
   function chooseOperation(nextOperation: PdfOperation) {
     setOperation(nextOperation)
@@ -137,11 +169,13 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
     setError('')
     setSuccess('')
     setProgress('')
+    setApiFallbackAvailable(false)
     setPassword('')
     setNewPassword('')
   }
 
   function addFiles(fileList: FileList | null) {
+    if (apiRequired && !apiAvailable) return
     const incoming = Array.from(fileList || [])
     if (!incoming.length || incoming.some((file) => !/\.pdf$/i.test(file.name))) {
       setError('Select PDF files to continue.')
@@ -150,24 +184,85 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
     setFiles((current) => operation === 'pdf-merge' ? [...current, ...incoming] : [incoming[0]])
     setError('')
     setSuccess('')
+    setApiFallbackAvailable(false)
   }
 
   async function runTool() {
-    if (!files.length) return
+    if (!files.length || (apiRequired && !apiAvailable)) return
     setWorking(true)
     setError('')
     setSuccess('')
     setProgress('')
+    setApiFallbackAvailable(false)
     try {
-      const options: PdfOptions = { pages, rotation, password, new_password: newPassword }
-      if (operation === 'pdf-watermark') options.watermark = watermark
-      const output = BROWSER_OPERATIONS.has(operation)
-        ? await runBrowserOperation(operation, files, options)
-        : await convertFiles(files, operation, options, (job) => setProgress(job.message))
+      const options: PdfOptions = {
+        pages,
+        rotation,
+        password,
+        new_password: newPassword,
+        watermark,
+        watermarkOpacity: Number(watermarkOpacity),
+        watermarkFontSize: Number(watermarkFontSize),
+        watermarkRotation: Number(watermarkRotation),
+        watermarkColor,
+        watermarkPosition,
+        watermarkDiagonal,
+        pageNumberStart: Number(pageNumberStart),
+        pageNumberFormat,
+        pageNumberVertical,
+        pageNumberHorizontal,
+        pageNumberFontSize: Number(pageNumberFontSize),
+        pageNumberMargin: Number(pageNumberMargin),
+      }
+      const output = LOCAL_OPERATIONS.has(operation as LocalPdfOperation)
+        ? await runLocalPdfOperation(files[0], operation as LocalPdfOperation, options, setProgress)
+        : BROWSER_OPERATIONS.has(operation)
+          ? await runBrowserOperation(operation, files, options)
+          : await convertFiles(files, operation, options, (job) => setProgress(job.message))
       downloadBlob(output, OUTPUT_FILENAMES[operation] || 'updated.pdf')
-      setSuccess(`${selectedOperation.label} completed. Your download has started.`)
+      setSuccess(LOCAL_OPERATIONS.has(operation as LocalPdfOperation) || BROWSER_OPERATIONS.has(operation)
+        ? `${selectedOperation.label} completed locally. Your file was not uploaded.`
+        : `${selectedOperation.label} completed. Your download has started.`)
     } catch (conversionError) {
       setError(conversionError instanceof Error ? conversionError.message : 'The PDF operation failed. Please try again.')
+      setApiFallbackAvailable(LOCAL_OPERATIONS.has(operation as LocalPdfOperation))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  async function runApiFallback() {
+    if (!files.length || !apiAvailable) return
+    setWorking(true)
+    setError('')
+    setSuccess('')
+    setProgress('')
+    setApiFallbackAvailable(false)
+    try {
+      const options: PdfOptions = {
+        pages,
+        rotation,
+        password,
+        new_password: newPassword,
+        watermark,
+        watermarkOpacity: Number(watermarkOpacity),
+        watermarkFontSize: Number(watermarkFontSize),
+        watermarkRotation: Number(watermarkRotation),
+        watermarkColor,
+        watermarkPosition,
+        watermarkDiagonal,
+        pageNumberStart: Number(pageNumberStart),
+        pageNumberFormat,
+        pageNumberVertical,
+        pageNumberHorizontal,
+        pageNumberFontSize: Number(pageNumberFontSize),
+        pageNumberMargin: Number(pageNumberMargin),
+      }
+      const output = await convertFiles(files, operation, options, (job) => setProgress(job.message))
+      downloadBlob(output, OUTPUT_FILENAMES[operation] || 'updated.pdf')
+      setSuccess(`${selectedOperation.label} completed with the API. Your download has started.`)
+    } catch (conversionError) {
+      setError(conversionError instanceof Error ? conversionError.message : 'API fallback failed. Please try again.')
     } finally {
       setWorking(false)
     }
@@ -177,11 +272,11 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
     <section className="pdf-tools" aria-labelledby="pdf-tools-title">
       <header className="pdf-tools-header">
         <h1 id="pdf-tools-title">PDF tools</h1>
-        <p>Merge, split, transform, and extract PDF files with browser-local or server-side tools.</p>
+        <p>Merge, split, transform, and extract PDFs locally. Compression and password protection/unlocking use the optional API.</p>
         <p>
           {localOnly
-            ? 'Merge, split, reorder, and rotate PDFs directly in your browser. Your files stay on this device.'
-            : 'Merge, split, reorder, and rotate operations run locally in your browser; the other tools use your configured conversion service.'}
+            ? 'Merge, split, reorder, rotate, watermark, number, and extract content directly in your browser. Your files stay on this device.'
+            : 'Merge, split, reorder, rotate, watermark, page numbering, and extraction run locally in your browser; compression, protection, and unlocking use the optional API.'}
         </p>
       </header>
 
@@ -199,15 +294,17 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
           {operationOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
         <p className="pdf-tools-description">{selectedOperation.description}</p>
+        {apiRequired && <ApiAvailabilityNotice status={apiStatus} />}
 
         <button
           type="button"
           className="pdf-tools-dropzone"
-          onClick={() => inputRef.current?.click()}
+          disabled={apiRequired && !apiAvailable}
+          onClick={() => !(apiRequired && !apiAvailable) && inputRef.current?.click()}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault()
-            addFiles(event.dataTransfer.files)
+            if (!(apiRequired && !apiAvailable)) addFiles(event.dataTransfer.files)
           }}
           aria-label="Choose or drop PDF files"
         >
@@ -221,6 +318,7 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
           accept=".pdf,application/pdf"
           multiple={('multiple' in selectedOperation && selectedOperation.multiple) || operation === 'pdf-merge'}
           hidden
+          disabled={apiRequired && !apiAvailable}
           onChange={(event) => {
             addFiles(event.target.files)
             event.target.value = ''
@@ -295,15 +393,86 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
           </label>
         )}
         {operation === 'pdf-watermark' && (
-          <label className="pdf-tools-field">
-            Watermark text
-            <input
-              value={watermark}
-              onChange={(event) => setWatermark(event.target.value)}
-              maxLength={120}
-              placeholder="Confidential"
-            />
-          </label>
+          <>
+            <label className="pdf-tools-field">
+              Watermark text
+              <input
+                id="pdf-watermark-text"
+                value={watermark}
+                onChange={(event) => setWatermark(event.target.value)}
+                maxLength={120}
+                placeholder="Confidential"
+              />
+            </label>
+            <label className="pdf-tools-field">
+              Font size
+              <input id="pdf-watermark-font-size" type="number" min="6" max="144" value={watermarkFontSize} onChange={(event) => setWatermarkFontSize(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Opacity
+              <input id="pdf-watermark-opacity" type="number" min="0" max="1" step="0.05" value={watermarkOpacity} onChange={(event) => setWatermarkOpacity(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Rotation (degrees)
+              <input id="pdf-watermark-rotation" type="number" min="-180" max="180" value={watermarkRotation} onChange={(event) => setWatermarkRotation(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Text color
+              <input id="pdf-watermark-color" type="color" value={watermarkColor} onChange={(event) => setWatermarkColor(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Position
+              <select id="pdf-watermark-position" value={watermarkPosition} onChange={(event) => setWatermarkPosition(event.target.value)}>
+                <option value="center">Center</option>
+                <option value="top">Top center</option>
+                <option value="bottom">Bottom center</option>
+              </select>
+            </label>
+            <label className="pdf-tools-checkbox">
+              <input id="pdf-watermark-diagonal" type="checkbox" checked={watermarkDiagonal} onChange={(event) => setWatermarkDiagonal(event.target.checked)} />
+              <span>Diagonal watermark</span>
+            </label>
+            <p className="pdf-tools-hint">The built-in font supports Western text only. Hindi and other unsupported Unicode characters require an embedded Unicode font.</p>
+          </>
+        )}
+        {operation === 'pdf-page-numbers' && (
+          <>
+            <label className="pdf-tools-field">
+              Start number
+              <input id="pdf-page-number-start" type="number" min="1" max="1000000" value={pageNumberStart} onChange={(event) => setPageNumberStart(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Number format
+              <select id="pdf-page-number-format" value={pageNumberFormat} onChange={(event) => setPageNumberFormat(event.target.value)}>
+                <option value="number">1</option>
+                <option value="fraction">1 / N</option>
+                <option value="page-of">Page 1 of N</option>
+              </select>
+            </label>
+            <label className="pdf-tools-field">
+              Vertical position
+              <select id="pdf-page-number-vertical" value={pageNumberVertical} onChange={(event) => setPageNumberVertical(event.target.value)}>
+                <option value="bottom">Bottom</option>
+                <option value="top">Top</option>
+              </select>
+            </label>
+            <label className="pdf-tools-field">
+              Horizontal position
+              <select id="pdf-page-number-horizontal" value={pageNumberHorizontal} onChange={(event) => setPageNumberHorizontal(event.target.value)}>
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </label>
+            <label className="pdf-tools-field">
+              Font size
+              <input id="pdf-page-number-font-size" type="number" min="6" max="72" value={pageNumberFontSize} onChange={(event) => setPageNumberFontSize(event.target.value)} />
+            </label>
+            <label className="pdf-tools-field">
+              Margin
+              <input id="pdf-page-number-margin" type="number" min="0" max="200" value={pageNumberMargin} onChange={(event) => setPageNumberMargin(event.target.value)} />
+            </label>
+          </>
         )}
 
         <button
@@ -312,8 +481,11 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
           disabled={
             !files.length
             || working
+            || (apiRequired && !apiAvailable)
             || (operation === 'pdf-merge' && files.length < 2)
             || (operation === 'pdf-watermark' && !watermark.trim())
+            || (operation === 'pdf-watermark' && !Number.isFinite(Number(watermarkOpacity)))
+            || (operation === 'pdf-page-numbers' && !Number.isFinite(Number(pageNumberStart)))
             || (operation === 'pdf-protect' && newPassword.length < 8)
             || (operation === 'pdf-unlock' && !password)
           }
@@ -324,6 +496,15 @@ export default function PdfTools({ localOnly = false }: { localOnly?: boolean } 
         {error && <p className="pdf-tools-error" role="alert">{error}</p>}
         {working && progress && <p role="status">{progress}</p>}
         {success && <p className="pdf-tools-success" role="status">{success}</p>}
+        {apiFallbackAvailable && files.length > 0 && (
+          <div className="pdf-tools-fallback">
+            <p>The local operation failed. The file stayed on this device. You can try the configured API instead; this uploads the PDF to that service.</p>
+            <ApiAvailabilityNotice status={apiStatus} />
+            <button type="button" className="pdf-tools-fallback-button" disabled={working || !apiAvailable} onClick={runApiFallback}>
+              Try API fallback (uploads PDF)
+            </button>
+          </div>
+        )}
       </div>
     </section>
   )

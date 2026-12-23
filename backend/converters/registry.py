@@ -61,4 +61,6 @@ CONVERTER_REGISTRY = {
     "json-to-csv": ConverterSpec(frozenset({".json"}), CSV, ".csv"),
     "xlsx-to-json": ConverterSpec(frozenset({".xlsx"}), JSON, ".json"),
     "json-to-xlsx": ConverterSpec(frozenset({".json"}), XLSX, ".xlsx"),
+    "docx-to-xlsx": ConverterSpec(frozenset({".docx"}), XLSX, ".xlsx"),
+    "xlsx-to-docx": ConverterSpec(frozenset({".xlsx"}), DOCX, ".docx"),
 }

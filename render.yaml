@@ -1,12 +1,4 @@
 services:
-  - type: keyvalue
-    name: fileconvterbymano-redis
-    region: virginia
-    plan: free
-    maxmemoryPolicy: noeviction
-    persistenceMode: "off"
-    ipAllowList: []
-
   - type: web
     name: fileconvterbymano-api
     runtime: docker
@@ -15,7 +7,6 @@ services:
     rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    dockerCommand: python render_start.py
     healthCheckPath: /api/health
     envVars:
       - key: FIREBASE_PROJECT_ID
@@ -24,10 +15,5 @@ services:
         sync: false
       - key: CORS_ORIGINS
         value: https://fileconvterbymano.onrender.com,https://fileconvterbymanokamna.onrender.com
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: fileconvterbymano-redis
-          property: connectionString
       - key: JOB_STORAGE_DIR
         value: /tmp/file-converter-jobs

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import { auth } from './firebase'
+import { startApiAvailabilityMonitoring } from './apiAvailability'
 import LoginPage from './LoginPage'
 import SignUpPage from './SignUpPage'
 import ForgotPasswordPage from './ForgotPasswordPage'
@@ -10,32 +11,36 @@ import SeoPages from './SeoPages'
 
 const PdfFormFiller = lazy(() => import('./converters/PdfFormFiller'))
 const PdfTools = lazy(() => import('./converters/PdfTools'))
+const PdfToImage = lazy(() => import('./converters/PdfToImage'))
+const LocalOcrTools = lazy(() => import('./converters/MoreConversions'))
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
-  const [authReady, setAuthReady] = useState(false)
+  const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => onAuthStateChanged(auth, (nextUser) => {
     setUser(nextUser)
-    setAuthReady(true)
   }), [])
 
-  if (!authReady) {
-    return <main role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>Checking sign-in…</main>
-  }
+  useEffect(() => {
+    startApiAvailabilityMonitoring()
+  }, [])
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginRoute />} />
-      <Route path="/signup" element={user ? <Navigate to="/" replace /> : <SignUpRoute />} />
-      <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotRoute />} />
+      <Route path="/login" element={<LoginRoute />} />
+      <Route path="/signup" element={<SignUpRoute />} />
+      <Route path="/forgot-password" element={<ForgotRoute />} />
       <Route path="/about" element={<SeoPages page="about" />} />
       <Route path="/faq" element={<SeoPages page="faq" />} />
       <Route path="/features/:slug" element={<SeoPages page="feature" />} />
       <Route path="/local/pdf-form-filler" element={<Suspense fallback={<main role="status">Loading form filler…</main>}><PdfFormFiller /></Suspense>} />
       <Route path="/local/pdf-tools" element={<Suspense fallback={<main role="status">Loading PDF tools…</main>}><PdfTools localOnly /></Suspense>} />
-      <Route path="/" element={user ? <HomePage user={user} onLoginClick={() => {}} onLogout={() => {}} /> : <Navigate to="/login" replace />} />
-      <Route path="/tools/:toolId" element={user ? <HomePage user={user} onLoginClick={() => {}} onLogout={() => {}} /> : <Navigate to="/login" replace />} />
+      <Route path="/local/pdf-to-image" element={<Suspense fallback={<main role="status">Loading PDF to image…</main>}><PdfToImage /></Suspense>} />
+      <Route path="/local/ocr" element={<Suspense fallback={<main role="status">Loading local OCR…</main>}><LocalOcrTools localOnly /></Suspense>} />
+      <Route path="/" element={<HomePage user={user} onLoginClick={() => navigate('/login', { state: { from: location.pathname } })} onLogout={() => {}} />} />
+      <Route path="/tools/:toolId" element={<HomePage user={user} onLoginClick={() => navigate('/login', { state: { from: location.pathname } })} onLogout={() => {}} />} />
       <Route path="*" element={<SeoPages page="not-found" />} />
     </Routes>
   )
@@ -43,9 +48,11 @@ export default function App() {
 
 function LoginRoute() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const returnTo = location.state?.from
   return (
     <LoginPage
-      onLogin={() => navigate('/', { replace: true })}
+      onLogin={() => navigate(typeof returnTo === 'string' && returnTo.startsWith('/') ? returnTo : '/', { replace: true })}
       onSignUp={() => navigate('/signup')}
       onForgot={() => navigate('/forgot-password')}
     />

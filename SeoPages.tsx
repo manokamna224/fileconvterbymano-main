@@ -5,22 +5,22 @@ const FEATURES = {
   'pdf-tools': {
     title: 'PDF tools',
     description: 'Merge, split, reorder, rotate, compress, protect, and extract PDF documents.',
-    detail: 'Use local browser processing for common page operations, or choose server tools for OCR and advanced conversions.',
+    detail: 'Merge, split, reorder, rotate, annotate, fill forms, and extract content in your browser, including offline after assets are cached. Compression, encryption, and unlocking use the optional API.',
   },
   'document-converter': {
     title: 'Document converter',
     description: 'Convert Word, PowerPoint, spreadsheet, HTML, and text documents to practical formats.',
-    detail: 'Office rendering uses the configured conversion API. Complex formatting can vary between applications.',
+    detail: 'CSV/XLSX/JSON transforms run in your browser. Office rendering, PDF reconstruction, and table extraction use the optional API when configured and reachable.',
   },
   'image-converter': {
     title: 'Image converter',
     description: 'Convert images to PDF, render document pages to images, and prepare image files for sharing.',
-    detail: 'Choose supported image formats and page settings from the image conversion tools.',
+    detail: 'Image-to-PDF, PDF-to-image, and HEIC/HEIF/AVIF-to-JPG conversions run in your browser without an API. PDF-to-PPTX also runs locally and creates one image-based slide per page, not editable text or shapes.',
   },
   ocr: {
     title: 'OCR and searchable documents',
     description: 'Create searchable PDFs or extract text from scanned PDFs and images.',
-    detail: 'OCR requires the conversion service and supports English and Hindi when configured.',
+    detail: 'Image/PDF OCR and searchable-PDF creation run in your browser in English and Hindi. OCR-assisted PDF-to-DOCX uses the optional API.',
   },
   'pdf-forms': {
     title: 'PDF form filler',
@@ -91,8 +91,8 @@ export default function SeoPages({ page }: { page: PageKind }) {
           <h1>{feature.title}</h1>
           <p className="seo-lead">{feature.description}</p>
           <p>{feature.detail}</p>
-          <Link className="seo-cta" to={slug === 'pdf-forms' ? '/local/pdf-form-filler' : slug === 'pdf-tools' ? '/local/pdf-tools' : '/login'}>
-            {slug === 'pdf-forms' ? 'Open the local PDF form filler' : slug === 'pdf-tools' ? 'Open local PDF tools' : 'Sign in to use these tools'}
+          <Link className="seo-cta" to={slug === 'pdf-forms' ? '/local/pdf-form-filler' : slug === 'pdf-tools' ? '/local/pdf-tools' : slug === 'ocr' ? '/local/ocr' : '/'}>
+            {slug === 'pdf-forms' ? 'Open the local PDF form filler' : slug === 'pdf-tools' ? 'Open local PDF tools' : slug === 'ocr' ? 'Open local OCR tools' : 'Browse conversion tools'}
           </Link>
           <section className="seo-related">
             <h2>Explore more</h2>
@@ -106,7 +106,7 @@ export default function SeoPages({ page }: { page: PageKind }) {
           <p className="seo-eyebrow">About the product</p>
           <h1>File conversion built for practical work</h1>
           <p className="seo-lead">FileConvert PRO brings PDF, document, image, spreadsheet, presentation, and OCR tools together in one web app.</p>
-          <p>The web app can be self-hosted with its conversion API. Files sent to a conversion service are handled by that service operator; use an endpoint you trust.</p>
+          <p>Browser-local tools work without a backend, including offline after their required assets are cached. Optional server-assisted conversions require a reachable API; files sent to it are handled by that service operator, so use an endpoint you trust.</p>
           <Link className="seo-cta" to="/features/pdf-tools">Explore PDF tools</Link>
         </article>
       ) : page === 'faq' ? (
@@ -116,12 +116,12 @@ export default function SeoPages({ page }: { page: PageKind }) {
           <h2>What formats are supported?</h2>
           <p>PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC-family formats, and common images.</p>
           <h2>Where are my files processed?</h2>
-          <p>Browser PDF page operations stay on your device. Other conversions upload files to the API configured by the app. In self-hosted deployments, you control that service.</p>
+          <p>100% browser-local conversions and PDF tools stay on your device. Office-to-PDF, PDF-to-DOCX, PDF table extraction, and selected advanced PDF modes use the optional API when configured and reachable. Those conversions upload files to that service; in self-hosted deployments, you control it.</p>
           <h2>Does OCR work on scanned documents?</h2>
-          <p>Yes, using the configured conversion API. English and Hindi are supported when the service has the corresponding OCR language packs.</p>
+          <p>Yes. Image and PDF OCR run locally in English and Hindi. OCR-assisted PDF-to-DOCX uses the configured conversion API.</p>
           <h2>Can I use the app offline?</h2>
-          <p>The installable app shell can load offline after it has been visited. Authentication and API-based conversions still require network access.</p>
-          <Link className="seo-cta" to="/login">Sign in to continue</Link>
+          <p>Browser-local tools work offline after the app shell and required assets have been cached. API-assisted tools require VITE_CONVERSION_API_URL, a reachable service, network access, and sign-in when the service requires authentication.</p>
+          <Link className="seo-cta" to="/">Browse conversion tools</Link>
         </article>
       ) : (
         <article className="seo-content">

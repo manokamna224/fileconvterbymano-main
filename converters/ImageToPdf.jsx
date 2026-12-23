@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
-import { convertFiles, downloadBlob } from '../conversionApi'
+import { downloadBlob } from '../conversionApi'
+import { convertImagesToPdfLocal } from './imageToPdfLocal'
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff'
 const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp', 'image/gif', 'image/tiff', 'image/tif']
@@ -29,8 +30,8 @@ export default function ImageToPdf() {
     setDone(false)
     setError('')
     try {
-      setProgress('Combining images on the conversion server…')
-      const pdf = await convertFiles(files, 'images-to-pdf', { page_size: pageSize })
+      setProgress('Combining images in your browser…')
+      const pdf = await convertImagesToPdfLocal(files, pageSize)
       downloadBlob(pdf, 'converted.pdf')
       setDone(true)
     } catch (e) {
@@ -47,7 +48,7 @@ export default function ImageToPdf() {
       <div>
         <div className="cv-title">🖼️ Image → PDF</div>
         <div className="cv-subtitle">
-          JPG, PNG, WEBP, BMP, GIF → PDF — JPEG and PNG inputs are embedded without re-encoding
+          JPG, PNG, WEBP, BMP, GIF, and TIFF → PDF — converted locally in your browser
         </div>
       </div>
 
@@ -61,7 +62,7 @@ export default function ImageToPdf() {
         >
           <div className="cv-drop-icon">🖼️</div>
           <p className="cv-drop-text">Drag & drop images here</p>
-          <p className="cv-drop-sub">JPG · PNG · WEBP · BMP · GIF — or click to browse</p>
+          <p className="cv-drop-sub">JPG · PNG · WEBP · BMP · GIF · TIFF — or click to browse</p>
           <input
             ref={inputRef}
             type="file"
@@ -120,7 +121,7 @@ export default function ImageToPdf() {
           </button>
         </div>
 
-        {done && <p className="cv-success">✅ PDF downloaded — images embedded losslessly!</p>}
+        {done && <p className="cv-success">✅ PDF downloaded. Processing stayed in your browser.</p>}
       </div>
     </div>
   )

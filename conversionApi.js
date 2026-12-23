@@ -1,7 +1,6 @@
 import JSZip from 'jszip'
 import { auth } from './firebase'
-
-const API_BASE = (import.meta.env.VITE_CONVERSION_API_URL || '/api').replace(/\/$/, '')
+import { API_BASE, ensureApiAvailable, markApiUnavailable } from './apiAvailability'
 
 const OUTPUT_TYPES = {
   'docx-to-pdf': ['application/pdf'],
@@ -33,6 +32,8 @@ const OUTPUT_TYPES = {
   'rtf-to-pdf': ['application/pdf'],
   'odt-to-pdf': ['application/pdf'],
   'xlsx-to-pdf': ['application/pdf'],
+  'docx-to-xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  'xlsx-to-docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
   'heic-to-jpg': ['image/jpeg'],
   'pdf-to-excel': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   'pdf-to-pptx': ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
@@ -61,6 +62,9 @@ function getErrorMessage(body, status) {
       // Use the raw response when the server does not return JSON.
     }
     if (/^\s*<(?:!doctype html|html|head|body)\b/i.test(body)) {
+      if (status === 502) {
+        return 'The conversion API returned HTTP 502 (Bad Gateway). Check that its URL is correct, the API is healthy at /api/health, and the conversion service is running.'
+      }
       return `The conversion API returned an HTML error (HTTP ${status}). Check its URL and service health.`
     }
     return body
@@ -69,21 +73,33 @@ function getErrorMessage(body, status) {
 }
 
 async function authenticatedFetch(path, options) {
+  await ensureApiAvailable()
+  await auth.authStateReady()
   const user = auth.currentUser
-  if (!user) throw new Error('Sign in is required to use conversion services.')
+  if (!user) {
+    throw new Error('Sign in is only required for server-assisted conversions. Use Sign In in the header to continue.')
+  }
 
   const headers = new Headers(options.headers)
   headers.set('Authorization', `Bearer ${await user.getIdToken()}`)
-  return fetch(`${API_BASE}${path}`, { ...options, headers })
+  try {
+    return await fetch(`${API_BASE}${path}`, { ...options, headers })
+  } catch (error) {
+    if (error instanceof TypeError) {
+      markApiUnavailable()
+      throw new Error(
+        `Could not reach the optional conversion API at ${API_BASE}. Check its URL, service health, and CORS settings.`,
+      )
+    }
+    throw error
+  }
 }
-
-const pause = (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds))
 
 /**
  * @param {File[]} files
  * @param {string} operation
  * @param {Record<string, string | number | boolean>} [options]
- * @param {(job: { message: string }) => void} [onProgress]
+ * @param {(progress: { message: string }) => void} [onProgress]
  */
 export async function convertFiles(files, operation, options = {}, onProgress = () => {}) {
   const form = new FormData()
@@ -93,64 +109,20 @@ export async function convertFiles(files, operation, options = {}, onProgress = 
     form.append(key, String(value))
   }
 
-  if (operation === 'pdf-protect' || operation === 'pdf-unlock') {
-    const response = await authenticatedFetch('/convert', { method: 'POST', body: form })
-    if (!response.ok) {
-      throw new Error(getErrorMessage(await response.text(), response.status))
-    }
-    const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
-    const expectedTypes = OUTPUT_TYPES[operation]
-    if (contentType && expectedTypes && !expectedTypes.includes(contentType) && contentType !== 'application/octet-stream') {
-      throw new Error('The conversion server returned an unexpected response. Please try again later.')
-    }
-    return response.blob()
-  }
-
-  const response = await authenticatedFetch('/jobs', { method: 'POST', body: form })
+  onProgress({ message: 'Submitting conversion to the API...' })
+  const response = await authenticatedFetch('/convert', { method: 'POST', body: form })
   if (!response.ok) {
     throw new Error(getErrorMessage(await response.text(), response.status))
   }
 
-  const job = await response.json()
-  if (typeof job.jobId !== 'string' || !/^[a-f0-9]{32}$/.test(job.jobId)) {
-    throw new Error('The conversion server returned an invalid job identifier.')
-  }
-
-  const deadline = Date.now() + 5 * 60 * 1000
-  let status
-  do {
-    if (Date.now() >= deadline) {
-      throw new Error('The conversion is taking longer than expected. Please try again later.')
-    }
-    await pause(1200)
-    const statusResponse = await authenticatedFetch(`/jobs/${job.jobId}`, { method: 'GET' })
-    if (!statusResponse.ok) {
-      throw new Error(getErrorMessage(await statusResponse.text(), statusResponse.status))
-    }
-    status = await statusResponse.json()
-    if (typeof status.status !== 'string') {
-      throw new Error('The conversion server returned an invalid job status.')
-    }
-    onProgress(status)
-    if (status.status === 'failed') {
-      throw new Error(status.message || 'The conversion failed.')
-    }
-    if (!['queued', 'processing', 'complete'].includes(status.status)) {
-      throw new Error('The conversion server returned an unknown job status.')
-    }
-  } while (status.status !== 'complete')
-
-  const resultResponse = await authenticatedFetch(`/jobs/${job.jobId}/result`, { method: 'GET' })
-  if (!resultResponse.ok) {
-    throw new Error(getErrorMessage(await resultResponse.text(), resultResponse.status))
-  }
-
-  const contentType = resultResponse.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
   const expectedTypes = OUTPUT_TYPES[operation]
   if (contentType && expectedTypes && !expectedTypes.includes(contentType) && contentType !== 'application/octet-stream') {
     throw new Error('The conversion server returned an unexpected response. Please try again later.')
   }
-  return resultResponse.blob()
+  const blob = await response.blob()
+  onProgress({ message: 'Conversion complete.' })
+  return blob
 }
 
 export async function extractPdfText(file) {

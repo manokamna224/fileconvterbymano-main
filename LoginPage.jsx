@@ -72,7 +72,7 @@ export default function LoginPage({ onLogin, onSignUp, onForgot }) {
           </svg>
         </div>
         <h1 className="title">File Converter</h1>
-        <p className="subtitle">Sign in to continue</p>
+        <p className="subtitle">Sign in for server-assisted conversions</p>
 
         <form className="card" onSubmit={handleSubmit} noValidate>
           {firebaseError && <div className="firebase-error">{firebaseError}</div>}

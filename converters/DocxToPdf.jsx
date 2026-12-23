@@ -1,7 +1,10 @@
 import { useState, useRef } from 'react'
 import { convertFiles, downloadBlob } from '../conversionApi'
+import ApiAvailabilityNotice from './ApiAvailabilityNotice'
+import { useApiAvailability } from '../apiAvailability'
 
 export default function DocxToPdf() {
+  const { apiStatus, apiAvailable } = useApiAvailability()
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [converting, setConverting] = useState(false)
@@ -11,6 +14,7 @@ export default function DocxToPdf() {
   const inputRef = useRef()
 
   function pickFile(incoming) {
+    if (!apiAvailable) return
     const f = Array.from(incoming).find(
       (f) =>
       /\.docx$/i.test(f.name) ||
@@ -23,6 +27,7 @@ export default function DocxToPdf() {
   }
 
   async function convert() {
+    if (!apiAvailable) return
     setConverting(true)
     setDone(false)
     setError('')
@@ -45,17 +50,19 @@ export default function DocxToPdf() {
       <div>
         <div className="cv-title">📝 DOCX → PDF</div>
         <div className="cv-subtitle">
-          Converts DOCX using LibreOffice on the conversion server
+          Converts DOCX using LibreOffice through the optional API
         </div>
       </div>
 
+      <ApiAvailabilityNotice status={apiStatus} />
       <div className="cv-card">
         <div
           className={`cv-dropzone ${dragging ? 'dragging' : ''}`}
-          onClick={() => inputRef.current.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+          aria-disabled={!apiAvailable}
+          onClick={() => apiAvailable && inputRef.current.click()}
+          onDragOver={(e) => { e.preventDefault(); if (apiAvailable) setDragging(true) }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); if (apiAvailable) pickFile(e.dataTransfer.files) }}
         >
           <div className="cv-drop-icon">📝</div>
           <p className="cv-drop-text">Drag & drop a DOCX file here</p>
@@ -65,6 +72,7 @@ export default function DocxToPdf() {
             type="file"
             accept=".docx"
             hidden
+            disabled={!apiAvailable}
             onChange={(e) => { pickFile(e.target.files); e.target.value = '' }}
           />
         </div>
@@ -98,7 +106,7 @@ export default function DocxToPdf() {
           )}
           <button
             className="cv-btn-convert"
-            disabled={!file || converting}
+            disabled={!file || converting || !apiAvailable}
             onClick={convert}
           >
             {converting ? <span className="cv-spinner" /> : '⬇ Convert to PDF'}

@@ -75,6 +75,12 @@
   overflow-wrap: anywhere;
 }
 
+.more-conversions-local-note {
+  margin: 0;
+  color: #55566a;
+  line-height: 1.5;
+}
+
 .more-conversions-card > button {
   min-height: 46px;
   border: 0;
@@ -92,10 +98,28 @@
 }
 
 .more-conversions-error,
-.more-conversions-status {
+.more-conversions-status,
+.more-conversions-warning {
   margin: 0;
   text-align: center;
 }
 
 .more-conversions-error { color: #b42318; }
 .more-conversions-status { color: #28743a; }
+.more-conversions-warning { color: #8a5700; }
+.more-conversions-cancel {
+  border: 1px solid #b42318 !important;
+  background: #fff !important;
+  color: #b42318 !important;
+}
+.more-conversions-fallback {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.more-conversions-fallback p {
+  margin: 0;
+  color: #55566a;
+  line-height: 1.5;
+}
+.more-conversions-fallback a { color: #5148c7; }

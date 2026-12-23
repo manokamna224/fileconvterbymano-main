@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import os
 import tempfile
 import time
 import unittest
@@ -9,21 +10,24 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fitz
+from docx import Document
 from fastapi import HTTPException
 from google.auth.exceptions import DefaultCredentialsError
+from openpyxl import Workbook, load_workbook
 from PIL import Image
 from fastapi.testclient import TestClient
 
 from app import (
     ConversionError,
     FirebaseAdminUnavailable,
+    InMemoryRateLimiter,
     JsonLogFormatter,
-    SlidingWindowRateLimiter,
     _check_pdf_pages,
     _images_to_pdf,
     _parse_page_selection,
     _render_pdf,
     _run_pdf_tool,
+    _run_conversion,
     _to_pdf,
     _validate_upload_signature,
     _verify_firebase_id_token,
@@ -229,6 +233,38 @@ class ConversionHelpersTests(unittest.TestCase):
 
         self.assertEqual(convert.call_args.args[2], "calc_pdf_Export")
 
+    def test_word_and_excel_conversions_are_available_through_conversion_dispatch(self):
+        word_path = self.workdir / "source.docx"
+        document = Document()
+        document.add_paragraph("Report text")
+        document.save(word_path)
+
+        excel_path, excel_type, excel_name = _run_conversion(
+            "docx-to-xlsx", [word_path], self.workdir, "jpeg", 150, "fit"
+        )
+        self.assertEqual(excel_type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.assertEqual(excel_name, "converted.xlsx")
+        workbook = load_workbook(excel_path, data_only=True)
+        try:
+            self.assertEqual(workbook.active["B1"].value, "Report text")
+        finally:
+            workbook.close()
+
+        source_workbook = Workbook()
+        source_workbook.active.append(["Excel text"])
+        excel_input = self.workdir / "source.xlsx"
+        source_workbook.save(excel_input)
+        word_output, word_type, word_name = _run_conversion(
+            "xlsx-to-docx", [excel_input], self.workdir, "jpeg", 150, "fit"
+        )
+        self.assertEqual(
+            word_type,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        self.assertEqual(word_name, "converted.docx")
+        converted_document = Document(word_output)
+        self.assertEqual(converted_document.tables[0].cell(0, 0).text, "Excel text")
+
     def test_pdf_rotation_and_text_extraction(self):
         source = self.workdir / "source.pdf"
         document = fitz.open()
@@ -300,54 +336,112 @@ class AuthenticationAndRateLimitTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["detail"], "Sign in is required to use conversion services.")
 
-    def test_job_submission_reports_missing_redis_service(self):
-        with (
-            patch("app.REDIS_URL", ""),
-            patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
-            TestClient(app) as client,
-        ):
+    def test_removed_job_routes_return_not_found(self):
+        with TestClient(app) as client:
             response = client.post(
                 "/api/jobs",
-                headers={"Authorization": "Bearer test-token"},
-                data={"operation": "pdf-rotate"},
-                files={"files": ("source.pdf", b"%PDF-1.7\n", "application/pdf")},
-            )
-
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(
-            response.json()["detail"],
-            "Conversion jobs require the Redis worker service.",
-        )
-
-    def test_job_status_hides_jobs_owned_by_another_user_without_rate_limiting(self):
-        class FakeRedisContext:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_):
-                return None
-
-            async def hgetall(self, _key):
-                return {
-                    "owner_id": "another-user",
-                    "expires_at": str(int(time.time()) + 3600),
-                    "status": "complete",
-                }
-
-        with (
-            patch("app.REDIS_URL", "redis://test"),
-            patch("app.async_redis.from_url", return_value=FakeRedisContext()),
-            patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
-            patch("app.rate_limiter.check") as rate_limit_check,
-            TestClient(app) as client,
-        ):
-            response = client.get(
-                f"/api/jobs/{'a' * 32}",
-                headers={"Authorization": "Bearer test-token"},
             )
 
         self.assertEqual(response.status_code, 404)
-        rate_limit_check.assert_not_called()
+
+    def test_conversion_uses_job_storage_and_removes_password_input_after_response(self):
+        def fake_conversion(_operation, _sources, workdir, *_options):
+            output = workdir / "protected.pdf"
+            output.write_bytes(b"%PDF-1.7\n")
+            return output, "application/pdf", output.name
+
+        with tempfile.TemporaryDirectory() as tempdir:
+            storage = Path(tempdir)
+            with (
+                patch("app.JOB_STORAGE_DIR", storage),
+                patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
+                patch("app._run_conversion", side_effect=fake_conversion),
+                TestClient(app) as client,
+            ):
+                response = client.post(
+                    "/api/convert",
+                    headers={"Authorization": "Bearer test-token"},
+                    data={"operation": "pdf-protect", "new_password": "safe-password"},
+                    files={"files": ("source.pdf", b"%PDF-1.7\n", "application/pdf")},
+                )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.content, b"%PDF-1.7\n")
+            self.assertEqual(list(storage.iterdir()), [])
+
+    def test_busy_conversion_slot_returns_retryable_response_before_storing_upload(self):
+        class BusySemaphore:
+            async def acquire(self):
+                return False
+
+        with tempfile.TemporaryDirectory() as tempdir:
+            storage = Path(tempdir)
+            with (
+                patch("app.JOB_STORAGE_DIR", storage),
+                patch("app.conversion_semaphore", BusySemaphore()),
+                patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
+                patch("app.rate_limiter.check", return_value=None),
+                TestClient(app) as client,
+            ):
+                response = client.post(
+                    "/api/convert",
+                    headers={"Authorization": "Bearer test-token"},
+                    data={"operation": "pdf-rotate"},
+                    files={"files": ("source.pdf", b"%PDF-1.7\n", "application/pdf")},
+                )
+
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.headers["retry-after"], "5")
+            self.assertEqual(list(storage.iterdir()), [])
+
+    def test_conversion_timeout_keeps_storage_until_background_thread_finishes(self):
+        def slow_conversion(_operation, _sources, workdir, *_options):
+            time.sleep(0.1)
+            output = workdir / "converted.pdf"
+            output.write_bytes(b"%PDF-1.7\n")
+            return output, "application/pdf", output.name
+
+        with tempfile.TemporaryDirectory() as tempdir:
+            storage = Path(tempdir)
+            with (
+                patch("app.JOB_STORAGE_DIR", storage),
+                patch("app.CONVERSION_TIMEOUT_SECONDS", 0.01),
+                patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}),
+                patch("app.rate_limiter.check", return_value=None),
+                patch("app._run_conversion", side_effect=slow_conversion),
+                TestClient(app) as client,
+            ):
+                response = client.post(
+                    "/api/convert",
+                    headers={"Authorization": "Bearer test-token"},
+                    data={"operation": "pdf-rotate"},
+                    files={"files": ("source.pdf", b"%PDF-1.7\n", "application/pdf")},
+                )
+                self.assertEqual(response.status_code, 504)
+                self.assertEqual(len(list(storage.iterdir())), 1)
+                time.sleep(0.2)
+
+            self.assertEqual(list(storage.iterdir()), [])
+
+    def test_startup_cleanup_removes_expired_conversion_files(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            storage = Path(tempdir)
+            expired = storage / "conversion-expired"
+            expired.mkdir()
+            old_timestamp = time.time() - 7200
+            old_file = expired / "input.pdf"
+            old_file.write_bytes(b"%PDF-1.7\n")
+            os.utime(old_file, (old_timestamp, old_timestamp))
+            os.utime(expired, (old_timestamp, old_timestamp))
+
+            with (
+                patch("app.JOB_STORAGE_DIR", storage),
+                patch("app.JOB_TTL_SECONDS", 3600),
+                TestClient(app),
+            ):
+                pass
+
+            self.assertFalse(expired.exists())
 
     def test_verified_firebase_token_reaches_conversion_route(self):
         with patch("app._verify_firebase_id_token", return_value={"uid": "test-user"}):
@@ -408,8 +502,8 @@ class AuthenticationAndRateLimitTests(unittest.TestCase):
         with fitz.open(stream=response.content, filetype="pdf") as rotated:
             self.assertEqual(rotated[0].rotation, 180)
 
-    def test_sliding_window_rate_limit_is_per_user_and_expires(self):
-        limiter = SlidingWindowRateLimiter(limit=2, window_seconds=10)
+    def test_in_memory_rate_limit_is_per_user_and_expires(self):
+        limiter = InMemoryRateLimiter(limit=2, window_seconds=10)
 
         self.assertIsNone(limiter.check("user-a", now=0))
         self.assertIsNone(limiter.check("user-a", now=1))

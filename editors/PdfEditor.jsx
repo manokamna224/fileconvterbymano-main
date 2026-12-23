@@ -1,21 +1,15 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import './PdfEditor.css'
 import { applyPdfTextEdits, extractPdfText } from '../conversionApi'
+import { auth } from '../firebase'
+import { useApiAvailability } from '../apiAvailability'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
-/* ── pdf.js loader ── */
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+
 function loadPdfJs() {
-  return new Promise((resolve, reject) => {
-    if (window.pdfjsLib) return resolve(window.pdfjsLib)
-    const s = document.createElement('script')
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
-    s.onload = () => {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
-      resolve(window.pdfjsLib)
-    }
-    s.onerror = reject
-    document.head.appendChild(s)
-  })
+  return Promise.resolve(pdfjsLib)
 }
 
 async function extractPdfTextLocally(doc, pdfjsLib) {
@@ -125,6 +119,7 @@ function UploadScreen({ onFile }) {
    MAIN EDITOR
 ══════════════════════════════════════════════ */
 export default function PdfEditor() {
+  const { apiAvailable } = useApiAvailability()
   const [pdfFile, setPdfFile] = useState(null)
   const [pdfDoc, setPdfDoc] = useState(null)   // pdfjs doc
   const [totalPages, setTotalPages] = useState(0)
@@ -204,21 +199,32 @@ export default function PdfEditor() {
       setPdfTextItems([])
       setPdfTextNotice('')
       setPdfFile(file)
-      try {
-        const items = await extractPdfText(file)
-        setPdfTextItems(items)
-        if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
-      } catch (error) {
-        console.error(error)
+      if (auth.currentUser && apiAvailable) {
+        try {
+          const items = await extractPdfText(file)
+          setPdfTextItems(items)
+          if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
+        } catch (apiError) {
+          console.error(apiError)
+          try {
+            const items = await extractPdfTextLocally(doc, lib)
+            setPdfTextItems(items)
+            setPdfTextNotice(items.length
+              ? `Text service unavailable: ${apiError.message}. Browser-based text editing is active; replacements may use a white background and a substitute font.`
+              : `Text service unavailable: ${apiError.message}. No selectable text was found; scanned pages require OCR.`)
+          } catch (fallbackError) {
+            console.error(fallbackError)
+            setPdfTextNotice(`Text detection failed: ${apiError.message}. Browser fallback failed: ${fallbackError.message}`)
+          }
+        }
+      } else {
         try {
           const items = await extractPdfTextLocally(doc, lib)
           setPdfTextItems(items)
-          setPdfTextNotice(items.length
-            ? `Text service unavailable: ${error.message}. Browser-based text editing is active; replacements may use a white background and a substitute font.`
-            : `Text service unavailable: ${error.message}. No selectable text was found; scanned pages require OCR.`)
-        } catch (fallbackError) {
-          console.error(fallbackError)
-          setPdfTextNotice(`Text detection failed: ${error.message}. Browser fallback failed: ${fallbackError.message}`)
+          if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
+        } catch (localError) {
+          console.error(localError)
+          setPdfTextNotice(`Local text detection failed: ${localError.message}`)
         }
       }
       // build thumbnails
@@ -769,7 +775,7 @@ export default function PdfEditor() {
       let sourceFile = pdfFile
       let localTextEdits = textEdits.filter((edit) => edit.id.startsWith('local:'))
       const serverTextEdits = textEdits.filter((edit) => !edit.id.startsWith('local:'))
-      if (serverTextEdits.length) {
+      if (serverTextEdits.length && apiAvailable && auth.currentUser) {
         setStatusMsg(`Updating ${serverTextEdits.length} text line(s)…`)
         try {
           const result = await applyPdfTextEdits(pdfFile, serverTextEdits)
@@ -780,6 +786,8 @@ export default function PdfEditor() {
           localTextEdits = textEdits
           setPdfTextNotice(`Server text replacement failed: ${error.message}. Browser replacements may use white backgrounds and substitute fonts.`)
         }
+      } else if (serverTextEdits.length) {
+        localTextEdits = textEdits
       }
 
       const { PDFDocument, rgb } = await import('pdf-lib')

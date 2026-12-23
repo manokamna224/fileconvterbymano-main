@@ -1,7 +1,10 @@
 import { useState, useRef } from 'react'
 import { convertFiles, downloadBlob } from '../conversionApi'
+import ApiAvailabilityNotice from './ApiAvailabilityNotice'
+import { useApiAvailability } from '../apiAvailability'
 
 export default function PptToPdf() {
+  const { apiStatus, apiAvailable } = useApiAvailability()
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [converting, setConverting] = useState(false)
@@ -11,6 +14,7 @@ export default function PptToPdf() {
   const inputRef = useRef()
 
   function pickFile(files) {
+    if (!apiAvailable) return
     const f = Array.from(files).find((f) =>
       /\.(ppt|pptx)$/i.test(f.name) ||
       f.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
@@ -20,6 +24,7 @@ export default function PptToPdf() {
   }
 
   async function convert() {
+    if (!apiAvailable) return
     setConverting(true); setDone(false); setError('')
     try {
       setProgress('Converting with LibreOffice…')
@@ -45,18 +50,20 @@ export default function PptToPdf() {
         ℹ️ Uses LibreOffice to render complete slides. Unsupported fonts or Microsoft Office-only effects may look different.
       </div>
 
+      <ApiAvailabilityNotice status={apiStatus} />
       <div className="cv-card">
         <div
           className={`cv-dropzone ${dragging ? 'dragging' : ''}`}
-          onClick={() => inputRef.current.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+          aria-disabled={!apiAvailable}
+          onClick={() => apiAvailable && inputRef.current.click()}
+          onDragOver={(e) => { e.preventDefault(); if (apiAvailable) setDragging(true) }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); if (apiAvailable) pickFile(e.dataTransfer.files) }}
         >
           <div className="cv-drop-icon">📊</div>
           <p className="cv-drop-text">Drag & drop a PPTX file here</p>
           <p className="cv-drop-sub">or click to browse (.ppt, .pptx)</p>
-          <input ref={inputRef} type="file" accept=".ppt,.pptx" hidden onChange={(e) => { pickFile(e.target.files); e.target.value = '' }} />
+          <input ref={inputRef} type="file" accept=".ppt,.pptx" hidden disabled={!apiAvailable} onChange={(e) => { pickFile(e.target.files); e.target.value = '' }} />
         </div>
 
         {file && (
@@ -74,7 +81,7 @@ export default function PptToPdf() {
 
         <div className="cv-actions">
           {file && <button className="cv-btn-clear" onClick={() => { setFile(null); setDone(false) }}>Clear</button>}
-          <button className="cv-btn-convert" disabled={!file || converting} onClick={convert}>
+          <button className="cv-btn-convert" disabled={!file || converting || !apiAvailable} onClick={convert}>
             {converting ? <span className="cv-spinner" /> : '⬇ Convert to PDF'}
           </button>
         </div>

@@ -4,6 +4,10 @@ import re
 from itertools import chain
 from pathlib import Path
 
+from docx import Document
+from docx.oxml.ns import qn
+from docx.table import Table as DocxTable
+from docx.text.paragraph import Paragraph
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell import WriteOnlyCell
 
@@ -111,6 +115,16 @@ def _write_xlsx(path: Path, rows) -> None:
 
 
 def convert_tabular(operation: str, source: Path, output_dir: Path) -> tuple[Path, str, str]:
+    if operation == "docx-to-xlsx":
+        destination = output_dir / "converted.xlsx"
+        _docx_to_xlsx(source, destination)
+        return destination, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", destination.name
+
+    if operation == "xlsx-to-docx":
+        destination = output_dir / "converted.docx"
+        _xlsx_to_docx(source, destination)
+        return destination, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", destination.name
+
     if operation in {"csv-to-xlsx", "json-to-xlsx"}:
         destination = output_dir / "converted.xlsx"
         if operation == "csv-to-xlsx":
@@ -145,6 +159,94 @@ def convert_tabular(operation: str, source: Path, output_dir: Path) -> tuple[Pat
         return destination, "application/json", destination.name
 
     raise TabularConversionError("Unsupported spreadsheet conversion.")
+
+
+def _docx_to_xlsx(source: Path, destination: Path) -> None:
+    try:
+        document = Document(source)
+        workbook = Workbook(write_only=True)
+        worksheet = workbook.create_sheet("Document")
+        cell_count = 0
+        row_count = 0
+        table_number = 0
+
+        for block in document.element.body.iterchildren():
+            if block.tag == qn("w:p"):
+                text = Paragraph(block, document).text
+                if text.strip():
+                    row_count += 1
+                    if row_count > MAX_ROWS:
+                        raise TabularConversionError(f"Conversions are limited to {MAX_ROWS} rows.")
+                    worksheet.append(["Text", _excel_safe_cell(worksheet, text)])
+                    cell_count += 2
+            elif block.tag == qn("w:tbl"):
+                table_number += 1
+                row_count += 1
+                if row_count > MAX_ROWS:
+                    raise TabularConversionError(f"Conversions are limited to {MAX_ROWS} rows.")
+                worksheet.append([f"Table {table_number}"])
+                cell_count += 1
+                for row_number, row in enumerate(DocxTable(block, document).rows, start=1):
+                    values = [cell.text for cell in row.cells]
+                    _validate_row(values, row_number)
+                    row_count += 1
+                    if row_count > MAX_ROWS:
+                        raise TabularConversionError(f"Conversions are limited to {MAX_ROWS} rows.")
+                    worksheet.append([_excel_safe_cell(worksheet, value) for value in values])
+                    cell_count += len(values)
+                    if cell_count > MAX_CELLS:
+                        raise TabularConversionError(f"Conversions are limited to {MAX_CELLS} cells.")
+            if cell_count > MAX_CELLS:
+                raise TabularConversionError(f"Conversions are limited to {MAX_CELLS} cells.")
+
+        workbook.save(destination)
+    except TabularConversionError:
+        raise
+    except Exception as error:
+        raise TabularConversionError("The Word document could not be converted to Excel.") from error
+
+
+def _xlsx_to_docx(source: Path, destination: Path) -> None:
+    workbook = None
+    try:
+        workbook = load_workbook(source, read_only=True, data_only=True)
+        if not workbook.worksheets:
+            raise TabularConversionError("The Excel workbook does not contain a worksheet.")
+
+        document = Document()
+        cell_count = 0
+        for worksheet in workbook.worksheets:
+            if worksheet.max_row > MAX_ROWS:
+                raise TabularConversionError(f"Conversions are limited to {MAX_ROWS} rows.")
+            if worksheet.max_column > MAX_COLUMNS:
+                raise TabularConversionError(f"Spreadsheet rows cannot exceed {MAX_COLUMNS} columns.")
+
+            document.add_heading(worksheet.title, level=1)
+            table = None
+            for row_number, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
+                values = _validate_row(list(row), row_number)
+                cell_count += len(values)
+                if cell_count > MAX_CELLS:
+                    raise TabularConversionError(f"Conversions are limited to {MAX_CELLS} cells.")
+                if not any(value is not None for value in values):
+                    continue
+                if table is None:
+                    table = document.add_table(rows=0, cols=len(values))
+                    table.style = "Table Grid"
+                cells = table.add_row().cells
+                for index, value in enumerate(values):
+                    cells[index].text = "" if value is None else str(value)
+            if table is None:
+                document.add_paragraph("No data.")
+
+        document.save(destination)
+    except TabularConversionError:
+        raise
+    except Exception as error:
+        raise TabularConversionError("The Excel workbook could not be converted to Word.") from error
+    finally:
+        if workbook is not None:
+            workbook.close()
 
 
 def _json_csv_rows(source: Path):

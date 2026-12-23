@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fileconvert-static-v1'
+const CACHE_NAME = 'fileconvert-static-v2'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {
@@ -20,13 +20,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return
 
-  event.respondWith(
-    fetch(request).then((response) => {
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request)
       if (response.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) {
-        const copy = response.clone()
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+        await caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()))
       }
       return response
-    }).catch(async () => (await caches.match(request)) || caches.match('/')),
-  )
+    } catch {
+      return (await caches.match(request)) || caches.match('/')
+    }
+  })())
 })

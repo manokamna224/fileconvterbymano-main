@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-ARG VITE_CONVERSION_API_URL=/api
+ARG VITE_CONVERSION_API_URL=https://fileconvterbymano-api.onrender.com/api
 ENV VITE_CONVERSION_API_URL=$VITE_CONVERSION_API_URL
 RUN npm run build
 

@@ -6,14 +6,56 @@ import './DocxEditor.css'
 
 const FONTS = ['Arial', 'Times New Roman', 'Helvetica', 'Georgia', 'Verdana', 'Courier New', 'Tahoma', 'Trebuchet MS']
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72]
+const PAGE_HEIGHT = 1123
 
 export default function DocxEditor() {
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [pageNum, setPageNum] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
   const editorRef = useRef(null)
+  const editorWrapRef = useRef(null)
   const inputRef = useRef(null)
   const fileInputRef = useRef(null)
+
+  const updatePageInfo = useCallback(() => {
+    const editor = editorRef.current
+    const wrap = editorWrapRef.current
+    if (!editor || !wrap) return
+
+    const pageCount = Math.max(1, Math.ceil(editor.scrollHeight / PAGE_HEIGHT))
+    const viewportCenter = wrap.scrollTop + wrap.clientHeight / 2
+    const currentPage = Math.min(pageCount, Math.floor(viewportCenter / PAGE_HEIGHT) + 1)
+    setTotalPages((previous) => previous === pageCount ? previous : pageCount)
+    setPageNum((previous) => previous === currentPage ? previous : currentPage)
+  }, [])
+
+  useEffect(() => {
+    const editor = editorRef.current
+    const wrap = editorWrapRef.current
+    if (!file || !editor || !wrap) return undefined
+
+    const observer = new ResizeObserver(updatePageInfo)
+    observer.observe(editor)
+    observer.observe(wrap)
+    wrap.addEventListener('scroll', updatePageInfo)
+    updatePageInfo()
+    return () => {
+      observer.disconnect()
+      wrap.removeEventListener('scroll', updatePageInfo)
+    }
+  }, [file, updatePageInfo])
+
+  function goToPage(value) {
+    const requestedPage = Number.parseInt(value, 10)
+    if (!Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > totalPages) return
+    setPageNum(requestedPage)
+    editorWrapRef.current?.scrollTo({
+      top: (requestedPage - 1) * PAGE_HEIGHT,
+      behavior: 'smooth',
+    })
+  }
 
   // Format state (for toolbar display)
   const [fmt, setFmt] = useState({ bold: false, italic: false, underline: false, align: 'left', font: 'Arial', size: 12 })
@@ -36,10 +78,13 @@ export default function DocxEditor() {
 
   async function loadDocx(f) {
     setFile(f)
+    setPageNum(1)
+    setTotalPages(1)
     const buf = await f.arrayBuffer()
     const result = await mammoth.convertToHtml({ arrayBuffer: buf })
     if (editorRef.current) {
       editorRef.current.innerHTML = result.value || '<p>Empty document</p>'
+      requestAnimationFrame(updatePageInfo)
     }
   }
 
@@ -51,7 +96,12 @@ export default function DocxEditor() {
 
   function newDoc() {
     setFile({ name: 'untitled.docx' })
-    if (editorRef.current) editorRef.current.innerHTML = '<p><br></p>'
+    setPageNum(1)
+    setTotalPages(1)
+    if (editorRef.current) {
+      editorRef.current.innerHTML = '<p><br></p>'
+      requestAnimationFrame(updatePageInfo)
+    }
   }
 
   function exec(cmd, value = null) {
@@ -261,6 +311,32 @@ export default function DocxEditor() {
           <button className="pde-file-btn" onClick={() => setFile(null)}>📂 Change File</button>
           <span className="pde-filename">{file.name}</span>
         </div>
+        <div className="dxe-topbar-center" aria-label="Document page navigation">
+          <button
+            className="dxe-page-nav-btn"
+            aria-label="Previous page"
+            disabled={pageNum <= 1}
+            onClick={() => goToPage(pageNum - 1)}
+          >‹</button>
+          <label className="dxe-page-label">
+            <input
+              className="dxe-page-input"
+              type="number"
+              min={1}
+              max={totalPages}
+              aria-label="Current page"
+              value={pageNum}
+              onChange={(event) => goToPage(event.target.value)}
+            />
+            <span> / {totalPages}</span>
+          </label>
+          <button
+            className="dxe-page-nav-btn"
+            aria-label="Next page"
+            disabled={pageNum >= totalPages}
+            onClick={() => goToPage(pageNum + 1)}
+          >›</button>
+        </div>
         <div className="dxe-topbar-right">
           <button className="dxe-export-btn secondary" onClick={exportPdf} disabled={saving}>⬇ Save as PDF</button>
           <button className="dxe-export-btn" onClick={exportDocx} disabled={saving}>
@@ -339,7 +415,7 @@ export default function DocxEditor() {
       </div>
 
       {/* ── Editor ── */}
-      <div className="dxe-editor-wrap">
+      <div className="dxe-editor-wrap" ref={editorWrapRef}>
         <div className="dxe-page-shadow">
           <div
             ref={editorRef}
@@ -348,7 +424,10 @@ export default function DocxEditor() {
             suppressContentEditableWarning
             onKeyUp={updateFmt}
             onMouseUp={updateFmt}
-            onInput={updateFmt}
+            onInput={() => {
+              updateFmt()
+              updatePageInfo()
+            }}
             spellCheck
           />
         </div>

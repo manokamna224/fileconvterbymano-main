@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import logging
@@ -13,28 +14,23 @@ import uuid
 import warnings
 import zipfile
 from collections import deque
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
 
-import redis
-import redis.asyncio as async_redis
 import fitz
 import firebase_admin
 import img2pdf
 import sentry_sdk
-from arq import create_pool
-from arq.connections import RedisSettings
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from firebase_admin.exceptions import FirebaseError
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from google.auth.exceptions import DefaultCredentialsError
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response
 from PIL import Image
 from pillow_heif import register_heif_opener
-from redis.exceptions import RedisError
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
@@ -42,7 +38,7 @@ from starlette.responses import JSONResponse
 from converters.ocr import OCRConversionError, create_searchable_pdf, recognize_image
 from converters.registry import CONVERTER_REGISTRY
 from converters.tabular import TabularConversionError, convert_tabular, excel_safe_cell
-from job_store import JOB_STORAGE_DIR, JOB_TTL_SECONDS, REDIS_URL, S3_BUCKET, get_s3_client
+from job_store import JOB_STORAGE_DIR, JOB_TTL_SECONDS
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -73,6 +69,9 @@ MAX_PDF_TEXT_EDITS = 5000
 CONVERSION_TIMEOUT_SECONDS = int(os.getenv("CONVERSION_TIMEOUT_SECONDS", "120"))
 RATE_LIMIT_REQUESTS_PER_MINUTE = int(os.getenv("RATE_LIMIT_REQUESTS_PER_MINUTE", "10"))
 RATE_LIMIT_WINDOW_SECONDS = 60
+MAX_CONCURRENT_CONVERSIONS = int(os.getenv("MAX_CONCURRENT_CONVERSIONS", "1"))
+CONVERSION_QUEUE_WAIT_SECONDS = 5
+CLEANUP_INTERVAL_SECONDS = 300
 MAX_RENDER_PIXELS = 40_000_000
 MAX_EXTRACTED_IMAGES = 1000
 Image.MAX_IMAGE_PIXELS = MAX_RENDER_PIXELS
@@ -86,11 +85,15 @@ OCR_OPERATIONS = {
     "image-ocr-to-pdf",
 }
 OCR_LANGUAGES = {"eng", "hin", "eng+hin"}
-PROTECTED_API_PATHS = {"/api/convert", "/api/pdf/text", "/api/pdf/edit-text", "/api/jobs"}
+PROTECTED_API_PATHS = {"/api/convert", "/api/pdf/text", "/api/pdf/edit-text"}
 register_heif_opener()
 
+if CONVERSION_TIMEOUT_SECONDS < 1:
+    raise ValueError("CONVERSION_TIMEOUT_SECONDS must be at least 1.")
 if RATE_LIMIT_REQUESTS_PER_MINUTE < 1:
     raise ValueError("RATE_LIMIT_REQUESTS_PER_MINUTE must be at least 1.")
+if MAX_CONCURRENT_CONVERSIONS not in {1, 2}:
+    raise ValueError("MAX_CONCURRENT_CONVERSIONS must be 1 or 2.")
 
 
 class FirebaseAdminUnavailable(Exception):
@@ -145,44 +148,15 @@ def _verify_firebase_id_token(token: str) -> dict:
         raise FirebaseAdminUnavailable from error
 
 
-class SlidingWindowRateLimiter:
-    def __init__(self, limit: int, window_seconds: int, redis_url: str = ""):
+class InMemoryRateLimiter:
+    def __init__(self, limit: int, window_seconds: int):
         self.limit = limit
         self.window_seconds = window_seconds
-        self.redis_client = (
-            redis.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
-            if redis_url
-            else None
-        )
         self.requests: dict[str, deque[float]] = {}
         self.lock = threading.Lock()
         self.next_cleanup = 0.0
 
     def check(self, key: str, now: float | None = None) -> int | None:
-        if self.redis_client is not None:
-            result = self.redis_client.eval(
-                """
-                local now = redis.call('TIME')
-                local current = now[1] * 1000 + math.floor(now[2] / 1000)
-                local cutoff = current - tonumber(ARGV[1])
-                redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, cutoff)
-                local count = redis.call('ZCARD', KEYS[1])
-                if count >= tonumber(ARGV[2]) then
-                    local first = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
-                    return math.max(1, math.ceil((tonumber(first[2]) + tonumber(ARGV[1]) - current) / 1000))
-                end
-                redis.call('ZADD', KEYS[1], current, ARGV[3])
-                redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[1]))
-                return 0
-                """,
-                1,
-                f"file-converter:rate-limit:{key}",
-                self.window_seconds * 1000,
-                self.limit,
-                f"{time.time_ns()}-{threading.get_ident()}",
-            )
-            return int(result) or None
-
         current_time = time.monotonic() if now is None else now
         cutoff = current_time - self.window_seconds
         with self.lock:
@@ -204,11 +178,107 @@ class SlidingWindowRateLimiter:
             return None
 
 
-rate_limiter = SlidingWindowRateLimiter(
+rate_limiter = InMemoryRateLimiter(
     RATE_LIMIT_REQUESTS_PER_MINUTE,
     RATE_LIMIT_WINDOW_SECONDS,
-    REDIS_URL,
 )
+conversion_semaphore = asyncio.Semaphore(MAX_CONCURRENT_CONVERSIONS)
+_active_conversion_dirs: set[Path] = set()
+_active_conversion_dirs_lock = threading.Lock()
+
+
+def _create_conversion_workdir() -> Path:
+    JOB_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    with _active_conversion_dirs_lock:
+        workdir = Path(tempfile.mkdtemp(prefix="conversion-", dir=JOB_STORAGE_DIR))
+        _active_conversion_dirs.add(workdir)
+    return workdir
+
+
+def _cleanup_conversion_workdir(workdir: Path) -> None:
+    try:
+        shutil.rmtree(workdir)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logger.exception("Could not remove temporary conversion files from %s.", workdir)
+    finally:
+        with _active_conversion_dirs_lock:
+            _active_conversion_dirs.discard(workdir)
+
+
+def _last_modified(path: Path) -> float:
+    newest = path.stat(follow_symlinks=False).st_mtime
+    if path.is_dir() and not path.is_symlink():
+        for root, directories, files in os.walk(path, followlinks=False):
+            for name in directories + files:
+                child = Path(root) / name
+                if child.is_symlink():
+                    continue
+                newest = max(newest, child.stat(follow_symlinks=False).st_mtime)
+    return newest
+
+
+def cleanup_expired_workdirs(now: float | None = None) -> int:
+    cutoff = (time.time() if now is None else now) - JOB_TTL_SECONDS
+    if not JOB_STORAGE_DIR.exists():
+        return 0
+    with _active_conversion_dirs_lock:
+        paths = list(JOB_STORAGE_DIR.iterdir())
+        active_dirs = set(_active_conversion_dirs)
+
+    removed = 0
+    for path in paths:
+        if path.is_symlink() or path in active_dirs:
+            continue
+        try:
+            if _last_modified(path) > cutoff:
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+            removed += 1
+        except FileNotFoundError:
+            continue
+        except OSError:
+            logger.exception("Could not remove expired temporary conversion data at %s.", path)
+    return removed
+
+
+async def _periodic_cleanup() -> None:
+    while True:
+        await asyncio.sleep(CLEANUP_INTERVAL_SECONDS)
+        try:
+            await asyncio.to_thread(cleanup_expired_workdirs)
+        except OSError:
+            logger.exception("Could not scan temporary conversion storage for expired files.")
+
+
+def _finish_abandoned_conversion(task, workdir: Path | None) -> None:
+    try:
+        task.result()
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        logger.exception("A conversion continued after its request ended and failed.")
+    finally:
+        if workdir is not None:
+            _cleanup_conversion_workdir(workdir)
+        conversion_semaphore.release()
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    JOB_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    cleanup_expired_workdirs()
+    cleanup_task = asyncio.create_task(_periodic_cleanup())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup_task
 
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 if SENTRY_DSN:
@@ -226,10 +296,7 @@ class FirebaseAuthRateLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if (
             scope["type"] != "http"
-            or not (
-                scope["path"] in PROTECTED_API_PATHS
-                or scope["path"].startswith("/api/jobs/")
-            )
+            or scope["path"] not in PROTECTED_API_PATHS
             or scope["method"] == "OPTIONS"
         ):
             await self.app(scope, receive, send)
@@ -285,20 +352,7 @@ class FirebaseAuthRateLimitMiddleware:
             await response(scope, receive, send)
             return
 
-        should_rate_limit = (
-            scope["path"] in PROTECTED_API_PATHS - {"/api/jobs"}
-            or (scope["path"] == "/api/jobs" and scope["method"] == "POST")
-        )
-        try:
-            retry_after = await run_in_threadpool(rate_limiter.check, user_id) if should_rate_limit else None
-        except RedisError:
-            logger.exception("Shared Redis rate limiter is unavailable.")
-            response = JSONResponse(
-                status_code=503,
-                content={"detail": "Rate limiting is temporarily unavailable. Please try again shortly."},
-            )
-            await response(scope, receive, send)
-            return
+        retry_after = await run_in_threadpool(rate_limiter.check, user_id)
         if retry_after is not None:
             response = JSONResponse(
                 status_code=429,
@@ -312,7 +366,7 @@ class FirebaseAuthRateLimitMiddleware:
         await self.app(scope, receive, send)
 
 
-app = FastAPI(title="File Converter API", docs_url=None, redoc_url=None)
+app = FastAPI(title="File Converter API", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(FirebaseAuthRateLimitMiddleware)
 origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
 if origins:
@@ -325,184 +379,12 @@ if origins:
     )
 
 
-def _job_key(job_id: str) -> str:
-    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
-        raise HTTPException(status_code=404, detail="Conversion job was not found.")
-    return f"conversion-job:{job_id}"
-
-
-async def _load_owned_job(request: Request, job_id: str) -> dict[str, str]:
-    if not REDIS_URL:
-        raise HTTPException(status_code=503, detail="The conversion job service is not configured.")
-    key = _job_key(job_id)
-    async with async_redis.from_url(REDIS_URL, decode_responses=True) as client:
-        job = await client.hgetall(key)
-    user = request.scope.get("state", {}).get("firebase_user", {})
-    if not job or job.get("owner_id") != user.get("uid"):
-        raise HTTPException(status_code=404, detail="Conversion job was not found.")
-    if int(job.get("expires_at", "0")) <= int(time.time()):
-        raise HTTPException(status_code=404, detail="Conversion job has expired.")
-    return job
-
-
-@app.post("/api/jobs", status_code=202)
-async def create_conversion_job(
-    request: Request,
-    operation: str = Form(...),
-    files: list[UploadFile] = File(...),
-    image_format: str = Form("jpeg"),
-    dpi: int = Form(150),
-    page_size: str = Form("fit"),
-    pages: str = Form(""),
-    rotation: int = Form(90),
-    watermark: str = Form(""),
-    language: str = Form("eng"),
-    password: str = Form(""),
-    new_password: str = Form(""),
-):
-    if operation in {"pdf-protect", "pdf-unlock"}:
-        raise HTTPException(
-            status_code=400,
-            detail="PDF password operations must use the synchronous conversion endpoint.",
-        )
-    if not REDIS_URL:
-        raise HTTPException(status_code=503, detail="Conversion jobs require the Redis worker service.")
-    suffixes = _validate_conversion_request(
-        operation, files, image_format, dpi, page_size, pages, rotation, watermark, language,
-        password, new_password,
-    )
-    user = request.scope.get("state", {}).get("firebase_user", {})
-    owner_id = user.get("uid")
-    if not isinstance(owner_id, str) or not owner_id:
-        raise HTTPException(status_code=401, detail="Your sign-in session is invalid. Please sign in again.")
-
-    job_id = uuid.uuid4().hex
-    workdir = JOB_STORAGE_DIR / job_id
-    try:
-        workdir.mkdir(parents=True, exist_ok=False)
-        source_paths = await _store_uploads(files, suffixes, workdir)
-        input_names = [path.name for path in source_paths]
-        options = {
-            "image_format": image_format,
-            "dpi": dpi,
-            "page_size": page_size,
-            "pages": pages,
-            "rotation": rotation,
-            "watermark": watermark.strip(),
-            "language": language,
-            "password": password,
-            "new_password": new_password,
-        }
-        now = int(time.time())
-        async with async_redis.from_url(REDIS_URL, decode_responses=True) as client:
-            await client.hset(
-                f"conversion-job:{job_id}",
-                mapping={
-                    "owner_id": owner_id,
-                    "status": "queued",
-                    "message": "Waiting for a conversion worker.",
-                    "expires_at": now + JOB_TTL_SECONDS,
-                },
-            )
-            await client.expire(f"conversion-job:{job_id}", JOB_TTL_SECONDS + 3600)
-            await client.zadd("conversion-jobs:expiry", {job_id: now + JOB_TTL_SECONDS})
-            pool = await create_pool(RedisSettings.from_dsn(REDIS_URL))
-            try:
-                queued = await pool.enqueue_job(
-                    "process_conversion",
-                    job_id,
-                    owner_id,
-                    operation,
-                    input_names,
-                    options,
-                    _job_id=job_id,
-                )
-                if queued is None:
-                    raise RuntimeError("The job queue did not accept the conversion.")
-            finally:
-                await pool.aclose()
-        return {"jobId": job_id, "status": "queued"}
-    except HTTPException:
-        shutil.rmtree(workdir, ignore_errors=True)
-        raise
-    except Exception as error:
-        logger.exception("Could not enqueue conversion job.")
-        shutil.rmtree(workdir, ignore_errors=True)
-        try:
-            async with async_redis.from_url(REDIS_URL, decode_responses=True) as client:
-                await client.delete(f"conversion-job:{job_id}")
-                await client.zrem("conversion-jobs:expiry", job_id)
-        except RedisError:
-            logger.exception("Could not clean failed conversion job metadata.")
-        raise HTTPException(status_code=503, detail="The conversion queue is temporarily unavailable.") from error
-
-
-@app.get("/api/jobs/{job_id}")
-async def get_conversion_job(request: Request, job_id: str):
-    try:
-        job = await _load_owned_job(request, job_id)
-    except RedisError as error:
-        raise HTTPException(status_code=503, detail="The conversion job service is temporarily unavailable.") from error
-    response: dict[str, str | int] = {
-        "jobId": job_id,
-        "status": job["status"],
-        "message": job.get("message", ""),
-    }
-    if job["status"] == "complete":
-        response["filename"] = job.get("filename", "")
-        response["expiresAt"] = int(job["expires_at"])
-    return response
-
-
-@app.get("/api/jobs/{job_id}/result")
-async def download_conversion_job(request: Request, job_id: str):
-    try:
-        job = await _load_owned_job(request, job_id)
-    except RedisError as error:
-        raise HTTPException(status_code=503, detail="The conversion job service is temporarily unavailable.") from error
-    if job.get("status") != "complete":
-        raise HTTPException(status_code=409, detail="The conversion result is not ready.")
-
-    filename = job.get("filename", "converted")
-    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
-    if job.get("storage") == "s3":
-        s3 = get_s3_client()
-        if s3 is None:
-            raise HTTPException(status_code=503, detail="Object storage is not configured.")
-        try:
-            stored_object = await run_in_threadpool(
-                s3.get_object,
-                Bucket=S3_BUCKET,
-                Key=job["result_key"],
-            )
-        except Exception as error:
-            logger.exception("Could not retrieve conversion result from object storage.")
-            raise HTTPException(status_code=503, detail="The conversion result is temporarily unavailable.") from error
-        return StreamingResponse(
-            stored_object["Body"].iter_chunks(chunk_size=64 * 1024),
-            media_type=job.get("media_type", "application/octet-stream"),
-            headers=headers,
-            background=BackgroundTask(stored_object["Body"].close),
-        )
-
-    result_path = Path(job.get("result_path", ""))
-    expected_directory = JOB_STORAGE_DIR / job_id
-    if result_path.parent != expected_directory or not result_path.is_file():
-        raise HTTPException(status_code=404, detail="The conversion result has expired.")
-    return FileResponse(result_path, media_type=job.get("media_type"), headers=headers)
-
-
 class ConversionError(Exception):
     pass
 
 
 @app.get("/api/health")
 def health():
-    if rate_limiter.redis_client is not None:
-        try:
-            rate_limiter.redis_client.ping()
-        except RedisError as error:
-            raise HTTPException(status_code=503, detail="Redis is unavailable.") from error
     return {"status": "ok"}
 
 
@@ -1329,7 +1211,10 @@ def _run_conversion(
     source = source_paths[0]
     stem = "converted"
 
-    if operation in {"csv-to-xlsx", "xlsx-to-csv", "csv-to-json", "json-to-csv", "xlsx-to-json", "json-to-xlsx"}:
+    if operation in {
+        "csv-to-xlsx", "xlsx-to-csv", "csv-to-json", "json-to-csv",
+        "xlsx-to-json", "json-to-xlsx", "docx-to-xlsx", "xlsx-to-docx",
+    }:
         try:
             return convert_tabular(operation, source, workdir)
         except TabularConversionError as error:
@@ -1525,38 +1410,83 @@ async def convert(
         password, new_password,
     )
 
-    workdir = Path(tempfile.mkdtemp(prefix="file-converter-"))
     try:
-        source_paths = await _store_uploads(files, suffixes, workdir)
-
-        result_path, media_type, filename = await run_in_threadpool(
-            _run_conversion,
-            operation,
-            source_paths,
-            workdir,
-            image_format,
-            dpi,
-            page_size,
-            pages,
-            rotation,
-            watermark.strip(),
-            language,
-            password,
-            new_password,
+        acquired = await asyncio.wait_for(
+            conversion_semaphore.acquire(),
+            timeout=CONVERSION_QUEUE_WAIT_SECONDS,
         )
-        return FileResponse(
+    except asyncio.TimeoutError:
+        acquired = False
+    if not acquired:
+        raise HTTPException(
+            status_code=503,
+            detail="The conversion service is busy. Please retry shortly.",
+            headers={"Retry-After": str(CONVERSION_QUEUE_WAIT_SECONDS)},
+        )
+
+    workdir = None
+    conversion_task = None
+    preserve_workdir = False
+    defer_cleanup = False
+    try:
+        workdir = _create_conversion_workdir()
+        source_paths = await _store_uploads(files, suffixes, workdir)
+        conversion_task = asyncio.create_task(
+            asyncio.to_thread(
+                _run_conversion,
+                operation,
+                source_paths,
+                workdir,
+                image_format,
+                dpi,
+                page_size,
+                pages,
+                rotation,
+                watermark.strip(),
+                language,
+                password,
+                new_password,
+            )
+        )
+        try:
+            result_path, media_type, filename = await asyncio.wait_for(
+                asyncio.shield(conversion_task),
+                timeout=CONVERSION_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError as error:
+            defer_cleanup = True
+            conversion_task.add_done_callback(
+                lambda task: _finish_abandoned_conversion(task, workdir)
+            )
+            raise HTTPException(
+                status_code=504,
+                detail="Conversion took too long. Try a smaller document.",
+            ) from error
+
+        response = FileResponse(
             result_path,
             media_type=media_type,
             filename=filename,
-            background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+            background=BackgroundTask(_cleanup_conversion_workdir, workdir),
         )
+        preserve_workdir = True
+        return response
+    except asyncio.CancelledError:
+        if conversion_task is not None:
+            defer_cleanup = True
+            conversion_task.add_done_callback(
+                lambda task: _finish_abandoned_conversion(task, workdir)
+            )
+        raise
     except HTTPException:
-        shutil.rmtree(workdir, ignore_errors=True)
         raise
     except ConversionError as error:
-        shutil.rmtree(workdir, ignore_errors=True)
         raise HTTPException(status_code=422, detail=str(error)) from error
     except Exception as error:
         logger.exception("Unexpected conversion failure.")
-        shutil.rmtree(workdir, ignore_errors=True)
         raise HTTPException(status_code=500, detail="An unexpected conversion error occurred.") from error
+    finally:
+        if not defer_cleanup:
+            if workdir is not None and not preserve_workdir:
+                _cleanup_conversion_workdir(workdir)
+            conversion_semaphore.release()
