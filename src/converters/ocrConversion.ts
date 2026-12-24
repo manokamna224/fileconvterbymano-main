@@ -19,7 +19,7 @@ export function startLocalOcr(
 ): { promise: Promise<Blob>; cancel: () => void } {
   let worker: Worker
   try {
-    worker = new Worker(new URL('./ocr.worker.js', import.meta.url), { type: 'module' })
+    worker = new Worker(new URL('../workers/ocr.worker.js', import.meta.url), { type: 'module' })
   } catch {
     return {
       promise: Promise.reject(new Error('The local OCR worker could not start. Your file was not uploaded; reload the page and retry.')),

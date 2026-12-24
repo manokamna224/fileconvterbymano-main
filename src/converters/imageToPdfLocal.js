@@ -74,7 +74,7 @@ async function embedImage(document, file) {
   return document.embedPng(await decodeToPng(file))
 }
 
-export async function convertImagesToPdfLocal(files, pageSize) {
+export async function convertImagesToPdfLocal(files, pageSize, onProgress = () => {}) {
   if (!files.length) throw new Error('Select at least one image to continue.')
   if (files.length > MAX_FILES) throw new Error(`Select no more than ${MAX_FILES} images at a time.`)
   if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
@@ -85,7 +85,8 @@ export async function convertImagesToPdfLocal(files, pageSize) {
   const pdf = await PDFDocument.create()
   const fixedPageSize = PAGE_SIZES[pageSize]
 
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    onProgress(`Adding image ${index + 1} of ${files.length}…`)
     if (!file.size) throw new Error(`${file.name} is empty.`)
     let image
     try {
@@ -111,7 +112,9 @@ export async function convertImagesToPdfLocal(files, pageSize) {
       width,
       height,
     })
+    await new Promise((resolve) => setTimeout(resolve, 0))
   }
 
+  onProgress('Writing the PDF…')
   return new Blob([await pdf.save()], { type: 'application/pdf' })
 }

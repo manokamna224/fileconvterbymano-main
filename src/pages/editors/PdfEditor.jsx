@@ -200,12 +200,13 @@ export default function PdfEditor() {
         setPdfTextItems(items)
         if (!items.length) setPdfTextNotice('No selectable text was found. Scanned pages require OCR before their text can be edited.')
       } catch (localError) {
-        console.error(localError)
+        console.error('[converter:pdf-editor]', localError)
         setPdfTextNotice(`Local text detection failed: ${localError.message}`)
       }
       // build thumbnails
       buildThumbs(doc, doc.numPages)
     } catch (e) {
+      console.error('[converter:pdf-editor]', e)
       alert('Failed to load PDF: ' + e.message)
     } finally {
       setLoading(false)
@@ -217,11 +218,21 @@ export default function PdfEditor() {
     const t = []
     for (let i = 1; i <= Math.min(n, 50); i++) {
       const page = await doc.getPage(i)
-      const vp = page.getViewport({ scale: 0.18 })
-      const c = document.createElement('canvas')
-      c.width = vp.width; c.height = vp.height
-      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise
-      t.push(c.toDataURL('image/jpeg', 0.7))
+      let canvas
+      try {
+        const vp = page.getViewport({ scale: 0.18 })
+        canvas = document.createElement('canvas')
+        canvas.width = vp.width; canvas.height = vp.height
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise
+        t.push(canvas.toDataURL('image/jpeg', 0.7))
+      } finally {
+        page.cleanup()
+        if (canvas) {
+          canvas.width = 0
+          canvas.height = 0
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
     }
     setThumbs(t)
   }

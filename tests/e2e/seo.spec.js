@@ -1,52 +1,30 @@
 import { expect, test } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 
-test('public feature pages expose searchable metadata and navigation', async ({ page }) => {
+test('public feature pages expose searchable metadata and local-tool navigation', async ({ page }) => {
   await page.goto('/features/pdf-tools')
 
   await expect(page).toHaveTitle(/PDF tools/i)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/PDF tools/i)
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /PDF/i)
-  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login')
   await expect(page.getByRole('link', { name: 'Open local PDF tools' })).toHaveAttribute('href', '/local/pdf-tools')
 })
 
-test('the app and local PDF tools are available while signed out', async ({ page }) => {
+test('the app and local PDF tools are available without a sign-in gate', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Convert & Edit/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible()
+  await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PDF Tools/ })).toBeVisible()
 
   await page.goto('/tools/pdf-tools')
   await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Merge PDFs' })).toBeVisible()
 })
 
-test('server-assisted conversions show API availability before file selection', async ({ page }) => {
-  const healthRequests = []
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.endsWith('/health')) healthRequests.push(request.url())
-  })
+test('server-assisted DOCX conversion clearly shows when no backend is configured', async ({ page }) => {
   await page.goto('/tools/docx-to-pdf')
-  const notice = page.locator('.api-availability-notice')
-  const input = page.locator('input[type="file"]')
-  await expect(notice).toBeVisible()
-  await expect(notice).not.toContainText('Checking the configured service', { timeout: 5000 })
-
-  if (await input.isDisabled()) {
-    const noticeText = await notice.innerText()
-    expect(noticeText).toMatch(/VITE_CONVERSION_API_URL|API offline/)
-    expect(healthRequests).toHaveLength(noticeText.includes('VITE_CONVERSION_API_URL') ? 0 : 1)
-    return
-  }
-
-  expect(healthRequests).toHaveLength(1)
-  await input.setInputFiles({
-    name: 'example.docx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    buffer: Buffer.from('not a real document'),
-  })
-  await page.getByRole('button', { name: '⬇ Convert to PDF' }).click()
-  await expect(page.locator('.cv-error')).toContainText('Sign in is only required for server-assisted conversions')
+  await expect(page.getByText(/DOCX-to-PDF conversion requires server-side rendering/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Convert to PDF \(unavailable without server\)/ })).toBeDisabled()
+  await expect(page.locator('.api-availability-notice')).toHaveCount(0)
 })
 
 test('image-to-PDF converts images locally without an account', async ({ page }) => {
@@ -154,11 +132,12 @@ test('the cached PWA shell and local PDF tools work offline without API or Fireb
 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Convert & Edit/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible()
+  await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PDF Tools/ })).toBeVisible()
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready
   })
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
+  await page.reload()
 
   await page.goto('/local/pdf-tools')
   await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
@@ -173,6 +152,14 @@ test('the cached PWA shell and local PDF tools work offline without API or Fireb
     }
   }))
 
+  await page.locator('input[type="file"]').setInputFiles(inputs)
+  const onlineDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Merge PDFs' }).click()
+  const onlineDownload = await onlineDownloadPromise
+  const { readFile } = await import('node:fs/promises')
+  const onlineOutput = await PDFDocument.load(await readFile(await onlineDownload.path()))
+  expect(onlineOutput.getPageCount()).toBe(2)
+
   await page.context().setOffline(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
@@ -180,7 +167,6 @@ test('the cached PWA shell and local PDF tools work offline without API or Fireb
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Merge PDFs' }).click()
   const download = await downloadPromise
-  const { readFile } = await import('node:fs/promises')
   const output = await PDFDocument.load(await readFile(await download.path()))
 
   expect(output.getPageCount()).toBe(2)

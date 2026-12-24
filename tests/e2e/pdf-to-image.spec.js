@@ -111,21 +111,27 @@ test('renders at 72 and 300 DPI with one zero-padded image per page', async ({ p
 })
 
 test('fills transparent page backgrounds white for JPEG output', async ({ page }) => {
-  const zip = await convertAndReadZip(page, await onePagePdf(), { format: 'jpeg' })
+  const zip = await convertAndReadZip(page, await onePagePdf(), { format: 'jpeg', dpi: '150' })
   expect(zip.file('page-001.jpg')).toBeTruthy()
   const jpeg = await zip.file('page-001.jpg').async('base64')
-  const pixel = await page.evaluate(async (base64) => {
+  const rendered = await page.evaluate(async (base64) => {
     const binary = atob(base64)
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0))
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
     const canvas = new OffscreenCanvas(image.width, image.height)
     const context = canvas.getContext('2d')
     context.drawImage(image, 0, 0)
-    return Array.from(context.getImageData(0, 0, 1, 1).data)
+    return {
+      width: image.width,
+      height: image.height,
+      pixel: Array.from(context.getImageData(0, 0, 1, 1).data),
+    }
   }, jpeg)
-  expect(pixel[0]).toBeGreaterThan(240)
-  expect(pixel[1]).toBeGreaterThan(240)
-  expect(pixel[2]).toBeGreaterThan(240)
+  expect(rendered.width).toBe(150)
+  expect(rendered.height).toBe(150)
+  expect(rendered.pixel[0]).toBeGreaterThan(240)
+  expect(rendered.pixel[1]).toBeGreaterThan(240)
+  expect(rendered.pixel[2]).toBeGreaterThan(240)
 })
 
 test('creates WebP files with the matching extension and encoding', async ({ page }) => {

@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint App.tsx main.tsx HomePage.tsx SeoPages.tsx converters/PdfTools.tsx converters/MoreConversions.tsx converters/localMediaConversions.ts converters/PdfFormFiller.tsx converters/spreadsheet.worker.js converters/pdfLocalTools.worker.js converters/ocr.worker.js",
+    "lint": "eslint src/App.tsx src/main.tsx src/pages/HomePage.tsx src/pages/SeoPages.tsx src/pages/local/PdfTools.tsx src/pages/local/MoreConversions.tsx src/converters/localMediaConversions.ts src/pages/local/PdfFormFiller.tsx src/workers/spreadsheet.worker.js src/workers/pdfLocalTools.worker.js src/workers/ocr.worker.js",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run build"
   },
@@ -16,7 +16,6 @@
     "docx": "^9.7.1",
     "file-saver": "^2.0.5",
     "heic2any": "^0.0.4",
-    "html2canvas": "^1.4.1",
     "jspdf": "^2.5.1",
     "jszip": "^3.10.1",
     "mammoth": "^1.12.0",

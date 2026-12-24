@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fileconvert-static-v2'
+const CACHE_NAME = 'fileconvert-static-v3'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg']
 
 self.addEventListener('install', (event) => {

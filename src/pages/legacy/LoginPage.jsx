@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth'
-import { auth, googleProvider } from './firebase'
-import { getGoogleSignInErrorMessage } from './firebaseAuthErrors'
+import { auth, googleProvider } from '../../lib/firebase'
+import { getGoogleSignInErrorMessage } from '../../lib/firebaseAuthErrors'
 import './LoginPage.css'
 
 export default function LoginPage({ onLogin, onSignUp, onForgot }) {

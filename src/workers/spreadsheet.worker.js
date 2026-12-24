@@ -481,6 +481,7 @@ self.addEventListener('message', async (event) => {
     const result = await convert(file, operation, includeCsvBom)
     self.postMessage({ type: 'success', ...result })
   } catch (error) {
+    console.error('[converter:spreadsheet]', error)
     self.postMessage({
       type: 'error',
       message: error instanceof Error ? error.message : 'Local spreadsheet conversion failed.',

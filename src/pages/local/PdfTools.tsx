@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { runLocalPdfOperation, type LocalPdfOperation, type LocalPdfOptions } from './pdfLocalOperations'
+import { runLocalPdfOperation, type LocalPdfOperation, type LocalPdfOptions } from '../../converters/pdfLocalOperations'
 import './PdfTools.css'
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -126,7 +126,7 @@ async function runBrowserOperation(operation: PdfOperation, files: File[], optio
   return zip.generateAsync({ type: 'blob' })
 }
 
-export default function PdfTools(_props: { localOnly?: boolean } = {}) {
+export default function PdfTools() {
   const operationOptions = OPERATIONS
   const [operation, setOperation] = useState<PdfOperation>('pdf-merge')
   const [files, setFiles] = useState<File[]>([])
@@ -203,6 +203,7 @@ export default function PdfTools(_props: { localOnly?: boolean } = {}) {
       downloadBlob(output, OUTPUT_FILENAMES[operation] || 'updated.pdf')
       setSuccess(`${selectedOperation.label} completed. Your file was not uploaded.`)
     } catch (conversionError) {
+      console.error(`[converter:${operation}]`, conversionError)
       setError(conversionError instanceof Error ? conversionError.message : 'The PDF operation failed. Please try again.')
     } finally {
       setWorking(false)

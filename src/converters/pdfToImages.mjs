@@ -1,3 +1,8 @@
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 const MAX_PAGES = 200
 const MAX_PAGE_PIXELS = 40_000_000
@@ -46,67 +51,13 @@ function validateFormat(format) {
   if (!Object.hasOwn(MIME_TYPES, format)) throw new Error('Choose JPEG, PNG, or WebP output.')
 }
 
-function renderInWorker(buffer, format, dpi, onProgress, signal) {
-  return new Promise((resolve, reject) => {
-    let worker
-    try {
-      worker = new Worker(new URL('./pdfToImages.worker.js', import.meta.url), { type: 'module' })
-    } catch {
-      reject(new Error('The PDF rendering worker could not be started.'))
-      return
-    }
-
-    const cleanup = () => {
-      signal?.removeEventListener('abort', handleAbort)
-      worker.terminate()
-    }
-    const handleAbort = () => {
-      cleanup()
-      reject(abortError())
-    }
-    signal?.addEventListener('abort', handleAbort, { once: true })
-    if (signal?.aborted) {
-      handleAbort()
-      return
-    }
-    worker.addEventListener('message', ({ data }) => {
-      if (data.type === 'progress') {
-        onProgress(`Rendering page ${data.pageNumber} of ${data.pageCount}…`)
-      } else if (data.type === 'result') {
-        cleanup()
-        resolve(data.blob)
-      } else if (data.type === 'error') {
-        cleanup()
-        const error = new Error(data.message)
-        error.name = data.name
-        reject(normalizePdfError(error))
-      }
-    })
-    worker.addEventListener('error', (event) => {
-      cleanup()
-      reject(new Error(`PDF rendering worker failed: ${event.message || 'unknown worker error'}`))
-    }, { once: true })
-    try {
-      worker.postMessage({ type: 'render', buffer, format, dpi }, [buffer])
-    } catch (error) {
-      cleanup()
-      reject(error instanceof Error ? error : new Error('The PDF could not be sent to the rendering worker.'))
-    }
-  })
-}
-
 async function renderOnMainThread(buffer, format, dpi, onProgress, signal) {
-  const [{ getDocument, GlobalWorkerOptions }, workerModule] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-  ])
   throwIfAborted(signal)
-  GlobalWorkerOptions.workerSrc = workerModule.default
 
   let pdfDocument
   let loadingTask
   try {
-    loadingTask = getDocument({ data: new Uint8Array(buffer) })
+    loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) })
     loadingTask.onPassword = (updatePassword) => {
       const error = new Error('This PDF is password-protected. Unlock the PDF first, then try again.')
       error.name = 'PasswordException'
@@ -178,6 +129,7 @@ async function renderOnMainThread(buffer, format, dpi, onProgress, signal) {
           canvas = null
         }
       }
+      await new Promise((resolve) => setTimeout(resolve, 0))
     }
     throwIfAborted(signal)
     return await archive.generateAsync({ type: 'blob', compression: 'STORE' })
@@ -197,12 +149,5 @@ export async function renderPdfToImages(file, { format, dpi, onProgress = () => 
   throwIfAborted(signal)
   const renderDpi = clampDpi(dpi)
   onProgress('Opening PDF…')
-
-  if (typeof Worker === 'function'
-    && typeof OffscreenCanvas === 'function'
-    && typeof OffscreenCanvas.prototype.convertToBlob === 'function') {
-    return renderInWorker(buffer, format, renderDpi, onProgress, signal)
-  }
-
   return renderOnMainThread(buffer, format, renderDpi, onProgress, signal)
 }

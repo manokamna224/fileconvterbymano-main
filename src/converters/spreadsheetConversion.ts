@@ -19,7 +19,7 @@ export function convertSpreadsheetFile(
   return new Promise((resolve, reject) => {
     let worker: Worker
     try {
-      worker = new Worker(new URL('./spreadsheet.worker.js', import.meta.url), { type: 'module' })
+      worker = new Worker(new URL('../workers/spreadsheet.worker.js', import.meta.url), { type: 'module' })
     } catch {
       reject(new Error('Local spreadsheet conversion could not start. Your file was not uploaded; try a browser that supports Web Workers.'))
       return

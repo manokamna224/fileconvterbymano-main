@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { convertImagesToPdfLocal } from './imageToPdfLocal'
+import { convertImagesToPdfLocal } from '../../converters/imageToPdfLocal'
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
@@ -38,12 +38,11 @@ export default function ImageToPdf() {
     setDone(false)
     setError('')
     try {
-      setProgress('Combining images in your browser…')
-      const pdf = await convertImagesToPdfLocal(files, pageSize)
+      const pdf = await convertImagesToPdfLocal(files, pageSize, setProgress)
       downloadBlob(pdf, 'converted.pdf')
       setDone(true)
     } catch (e) {
-      console.error(e)
+      console.error('[converter:images-to-pdf]', e)
       setError(e.message)
     } finally {
       setConverting(false)

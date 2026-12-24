@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { signOut } from 'firebase/auth'
-import { auth } from './firebase'
-import { convertFiles, downloadBlob, imageArchiveToPreviews } from './conversionApi'
+import { auth } from '../../lib/firebase'
+import { convertFiles, downloadBlob, imageArchiveToPreviews } from '../../lib/conversionApi'
 import './ConverterPage.css'
 
 export default function ConverterPage({ onLoginClick, user }) {

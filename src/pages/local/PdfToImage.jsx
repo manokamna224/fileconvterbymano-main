@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { saveAs } from 'file-saver'
-import { renderPdfToImages } from './pdfToImages.mjs'
+import { renderPdfToImages } from '../../converters/pdfToImages.mjs'
 
 export default function PdfToImage() {
   const [file, setFile] = useState(null)
@@ -40,6 +40,7 @@ export default function PdfToImage() {
       saveAs(archive, file.name.replace(/\.pdf$/i, '') + '-images.zip')
       setDone(true)
     } catch (conversionError) {
+      console.error('[converter:pdf-to-images]', conversionError)
       setError(conversionError instanceof Error ? conversionError.message : 'PDF rendering failed.')
     } finally {
       abortControllerRef.current = null

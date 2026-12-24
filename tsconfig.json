@@ -18,13 +18,13 @@
     "types": ["vite/client"]
   },
   "include": [
-    "App.tsx",
-    "main.tsx",
-    "HomePage.tsx",
-    "SeoPages.tsx",
-    "converters/PdfFormFiller.tsx",
-    "converters/PdfTools.tsx",
-    "converters/MoreConversions.tsx",
+    "src/App.tsx",
+    "src/main.tsx",
+    "src/pages/HomePage.tsx",
+    "src/pages/SeoPages.tsx",
+    "src/converters/PdfFormFiller.tsx",
+    "src/converters/PdfTools.tsx",
+    "src/converters/MoreConversions.tsx",
     "vite.config.js"
   ]
 }

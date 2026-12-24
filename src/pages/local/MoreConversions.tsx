@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { convertSpreadsheetFile, type SpreadsheetOperation } from './spreadsheetConversion'
-import { startLocalOcr, type LocalOcrOperation } from './ocrConversion'
-import { convertHeifToJpeg, convertPdfToPptx } from './localMediaConversions'
+import { convertSpreadsheetFile, type SpreadsheetOperation } from '../../converters/spreadsheetConversion'
+import { startLocalOcr, type LocalOcrOperation } from '../../converters/ocrConversion'
+import { convertHeifToJpeg, convertPdfToPptx } from '../../converters/localMediaConversions'
 import './MoreConversions.css'
 
 type ConversionRow = [id: string, label: string, extensions: string]
@@ -84,7 +84,6 @@ const OCR_OPERATIONS = new Set<string>([
   'image-ocr-to-text',
   'image-ocr-to-pdf',
 ])
-const LOCAL_MEDIA_OPERATIONS = new Set(['heic-to-jpg', 'pdf-to-pptx'])
 
 function isLocalOcrOperation(operation: string): operation is LocalOcrOperation {
   return operation === 'pdf-ocr'
@@ -253,6 +252,7 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
         setStatus('Converted locally in your browser. Your file was not uploaded.')
       }
     } catch (conversionError) {
+      console.error(`[converter:${operation || 'more-conversions'}]`, conversionError)
       setError(conversionError instanceof Error ? conversionError.message : 'Conversion failed. Please try again.')
     } finally {
       setWorking(false)
@@ -406,7 +406,7 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
               localMediaCancelRef.current?.abort()
             }}
           >
-            Cancel conversion
+            {localOcrActive ? 'Cancel OCR' : 'Cancel conversion'}
           </button>
         )}
         {error && <p className="more-conversions-error" role="alert">{error}</p>}

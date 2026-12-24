@@ -292,6 +292,7 @@ self.addEventListener('message', async ({ data }) => {
       : await processImage(file, operation, engine, state, fileFormat)
     self.postMessage({ type: 'success', blob: result })
   } catch (error) {
+    console.error('[converter:ocr]', error)
     const message = normalizeOcrError(error, data?.language)
     self.postMessage({ type: 'error', message: message.message })
   } finally {

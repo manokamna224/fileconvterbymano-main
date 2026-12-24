@@ -3,16 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom'
 import type { CSSProperties } from 'react'
 import './HomePage.css'
 
-const ImageToPdf = lazy(() => import('./converters/ImageToPdf'))
-const PdfToImage = lazy(() => import('./converters/PdfToImage'))
-const DocxToPdf = lazy(() => import('./converters/DocxToPdf'))
-const PdfToDocx = lazy(() => import('./converters/PdfToDocx'))
-const DocxToImage = lazy(() => import('./converters/DocxToImage'))
-const PptToPdf = lazy(() => import('./converters/PptToPdf'))
-const PdfTools = lazy(() => import('./converters/PdfTools'))
-const MoreConversions = lazy(() => import('./converters/MoreConversions'))
+const ImageToPdf = lazy(() => import('./local/ImageToPdf'))
+const PdfToImage = lazy(() => import('./local/PdfToImage'))
+const DocxToPdf = lazy(() => import('./local/DocxToPdf'))
+const PdfToDocx = lazy(() => import('./local/PdfToDocx'))
+const DocxToImage = lazy(() => import('./local/DocxToImage'))
+const PptToPdf = lazy(() => import('./local/PptToPdf'))
+const PdfTools = lazy(() => import('./local/PdfTools'))
+const MoreConversions = lazy(() => import('./local/MoreConversions'))
 const PdfEditor = lazy(() => import('./editors/PdfEditor'))
-const PdfFormFiller = lazy(() => import('./converters/PdfFormFiller'))
+const PdfFormFiller = lazy(() => import('./local/PdfFormFiller'))
 const DocxEditor = lazy(() => import('./editors/DocxEditor'))
 
 type BeforeInstallPromptEvent = Event & {
@@ -239,7 +239,7 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        {visibleConverters.length === 0 && <p className="hp-no-tools">No tools match "{toolSearch}". Try another search.</p>}
+        {visibleConverters.length === 0 && <p className="hp-no-tools">No tools match &quot;{toolSearch}&quot;. Try another search.</p>}
       </section>
 
       {/* Trust chips */}

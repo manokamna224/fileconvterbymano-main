@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createUserWithEmailAndPassword, signInWithPopup } from 'firebase/auth'
-import { auth, googleProvider } from './firebase'
-import { getGoogleSignInErrorMessage } from './firebaseAuthErrors'
+import { auth, googleProvider } from '../../lib/firebase'
+import { getGoogleSignInErrorMessage } from '../../lib/firebaseAuthErrors'
 import './LoginPage.css'
 
 function GoogleIcon() {

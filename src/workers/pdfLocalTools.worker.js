@@ -1,22 +1,11 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { degrees, PDFDocument, rgb, StandardFonts } from 'pdf-lib'
-import JSZip from 'jszip'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 const MAX_PAGES = 200
-const MAX_IMAGE_PIXELS = 40_000_000
-const MAX_IMAGE_ARCHIVE_BYTES = 256 * 1024 * 1024
-const MAX_EXTRACTED_IMAGES = 2_000
-const IMAGE_OPERATIONS = new Set([
-  pdfjsLib.OPS.paintImageXObject,
-  pdfjsLib.OPS.paintImageXObjectRepeat,
-  pdfjsLib.OPS.paintJpegXObject,
-  pdfjsLib.OPS.paintInlineImageXObject,
-  pdfjsLib.OPS.paintInlineImageXObjectGroup,
-])
 
 function report(message) {
   self.postMessage({ type: 'progress', message })
@@ -251,127 +240,6 @@ async function extractText(document) {
   return new Blob([output], { type: 'text/plain;charset=utf-8' })
 }
 
-function waitForPageObject(page, objectId) {
-  try {
-    return Promise.resolve(page.objs.get(objectId))
-  } catch {
-    return new Promise((resolve, reject) => {
-      try {
-        page.objs.get(objectId, resolve)
-      } catch (error) {
-        reject(error)
-      }
-    })
-  }
-}
-
-function imageDataToCanvas(image) {
-  const bitmap = image.bitmap
-    || (typeof ImageBitmap === 'function' && image instanceof ImageBitmap ? image : null)
-  const { width, height, data, kind } = image
-  if (!width || !height || width * height > MAX_IMAGE_PIXELS) {
-    throw new Error('An embedded image is too large to export safely.')
-  }
-  const canvas = new OffscreenCanvas(width, height)
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('The browser could not create an image canvas.')
-  if (bitmap) {
-    context.drawImage(bitmap, 0, 0)
-    return canvas
-  }
-  if (!data) throw new Error('An embedded image format could not be decoded.')
-
-  const rgba = new Uint8ClampedArray(width * height * 4)
-  if (kind === pdfjsLib.ImageKind.RGBA_32BPP) {
-    rgba.set(data.subarray(0, rgba.length))
-  } else if (kind === pdfjsLib.ImageKind.RGB_24BPP) {
-    for (let source = 0, target = 0; target < rgba.length; source += 3, target += 4) {
-      rgba[target] = data[source]
-      rgba[target + 1] = data[source + 1]
-      rgba[target + 2] = data[source + 2]
-      rgba[target + 3] = 255
-    }
-  } else if (kind === pdfjsLib.ImageKind.GRAYSCALE_1BPP) {
-    for (let pixel = 0; pixel < width * height; pixel += 1) {
-      const value = (data[pixel >> 3] >> (7 - (pixel & 7))) & 1 ? 255 : 0
-      const target = pixel * 4
-      rgba[target] = value
-      rgba[target + 1] = value
-      rgba[target + 2] = value
-      rgba[target + 3] = 255
-    }
-  } else {
-    throw new Error('An embedded image uses an unsupported pixel format.')
-  }
-  context.putImageData(new ImageData(rgba, width, height), 0, 0)
-  return canvas
-}
-
-async function extractPageImages(page, pageNumber, archive, state) {
-  const operatorList = await page.getOperatorList()
-  const resourceIds = new Set()
-  let pageImageNumber = 0
-  for (let operatorIndex = 0; operatorIndex < operatorList.fnArray.length; operatorIndex += 1) {
-    if (!IMAGE_OPERATIONS.has(operatorList.fnArray[operatorIndex])) continue
-    const args = operatorList.argsArray[operatorIndex]
-    const firstArgument = args?.[0]
-    const objectId = typeof firstArgument === 'string' ? firstArgument : null
-    const uniqueId = objectId || `inline-${operatorIndex}`
-    if (resourceIds.has(uniqueId)) continue
-    resourceIds.add(uniqueId)
-
-    let image = objectId ? await waitForPageObject(page, objectId) : firstArgument
-    if (!image || typeof image !== 'object') continue
-    let canvas
-    try {
-      if (state.imageCount >= MAX_EXTRACTED_IMAGES) {
-        throw new Error(`The PDF contains more than ${MAX_EXTRACTED_IMAGES} images; split it into smaller files.`)
-      }
-      canvas = imageDataToCanvas(image)
-      const blob = await canvas.convertToBlob({ type: 'image/png' })
-      state.totalBytes += blob.size
-      if (state.totalBytes > MAX_IMAGE_ARCHIVE_BYTES) {
-        throw new Error('Extracted images exceed the safe 256 MB ZIP limit. Split the PDF into smaller files.')
-      }
-      state.imageCount += 1
-      pageImageNumber += 1
-      archive.file(
-        `page-${String(pageNumber).padStart(3, '0')}-img-${String(pageImageNumber).padStart(2, '0')}.png`,
-        blob,
-      )
-    } finally {
-      if (canvas) {
-        canvas.width = 0
-        canvas.height = 0
-        canvas = null
-      }
-      const bitmap = image?.bitmap
-        || (typeof ImageBitmap === 'function' && image instanceof ImageBitmap ? image : null)
-      if (bitmap && typeof bitmap.close === 'function') bitmap.close()
-      image = null
-    }
-  }
-}
-
-async function extractImages(document) {
-  const archive = new JSZip()
-  const state = { imageCount: 0, totalBytes: 0 }
-  for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-    report(`Extracting images from page ${pageNumber} of ${document.numPages}…`)
-    const page = await document.getPage(pageNumber)
-    try {
-      await extractPageImages(page, pageNumber, archive, state)
-    } finally {
-      page.cleanup()
-    }
-  }
-  if (state.imageCount === 0) {
-    throw new Error('No embedded images were found in this PDF.')
-  }
-  report(`Packaging ${state.imageCount} extracted image${state.imageCount === 1 ? '' : 's'}…`)
-  return archive.generateAsync({ type: 'blob', compression: 'STORE' })
-}
-
 async function processPdf(file, operation, options) {
   const bytes = await validateInput(file)
   const { document, loadingTask } = await openPdf(bytes)
@@ -383,8 +251,6 @@ async function processPdf(file, operation, options) {
         return await addPageNumbers(bytes, options)
       case 'pdf-to-text':
         return await extractText(document)
-      case 'pdf-extract-images':
-        return await extractImages(document)
       default:
         throw new Error('Unsupported local PDF operation.')
     }
@@ -400,6 +266,7 @@ self.addEventListener('message', async ({ data }) => {
     const blob = await processPdf(data.file, data.operation, data.options || {})
     self.postMessage({ type: 'success', blob })
   } catch (error) {
+    console.error('[converter:pdf-tools]', error)
     self.postMessage({
       type: 'error',
       message: error instanceof Error ? error.message : 'The local PDF operation failed.',
