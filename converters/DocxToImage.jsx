@@ -1,56 +1,14 @@
-import { useState, useRef, useEffect } from 'react'
-import { convertFiles, downloadBlob, imageArchiveToPreviews } from '../conversionApi'
-import ApiAvailabilityNotice from './ApiAvailabilityNotice'
-import { useApiAvailability } from '../apiAvailability'
+import { useState, useRef } from 'react'
 
 export default function DocxToImage() {
-  const { apiStatus, apiAvailable } = useApiAvailability()
   const [file, setFile] = useState(null)
   const [dragging, setDragging] = useState(false)
-  const [converting, setConverting] = useState(false)
-  const [results, setResults] = useState([])
-  const [done, setDone] = useState(false)
-  const [format, setFormat] = useState('jpeg')
-  const [progress, setProgress] = useState('')
-  const [error, setError] = useState('')
   const inputRef = useRef()
 
-  useEffect(() => () => results.forEach(({ url }) => URL.revokeObjectURL(url)), [results])
-
   function pickFile(incoming) {
-    if (!apiAvailable) return
     const f = Array.from(incoming).find((f) => /\.docx$/i.test(f.name))
     if (!f) return alert('Please upload a .docx file.')
     setFile(f)
-    setDone(false)
-    setResults([])
-    setError('')
-  }
-
-  async function convert() {
-    if (!apiAvailable) return
-    setConverting(true)
-    setResults([])
-    setDone(false)
-    setError('')
-    try {
-      setProgress('Rendering document on the conversion server…')
-      const archive = await convertFiles([file], 'docx-to-image', {
-        image_format: format,
-        dpi: 150,
-      })
-      const imgs = await imageArchiveToPreviews(archive)
-      downloadBlob(archive, file.name.replace(/\.docx$/i, '-images.zip'))
-      setResults(imgs)
-
-      setDone(true)
-    } catch (e) {
-      console.error(e)
-      setError('Conversion failed: ' + e.message)
-    } finally {
-      setConverting(false)
-      setProgress('')
-    }
   }
 
   return (
@@ -58,19 +16,22 @@ export default function DocxToImage() {
       <div>
         <div className="cv-title">🗒️ DOCX → Image</div>
         <div className="cv-subtitle">
-          Each page is rendered by LibreOffice and downloaded as a ZIP of images
+          Each page rendered to images and downloaded as a ZIP
         </div>
       </div>
 
-      <ApiAvailabilityNotice status={apiStatus} />
+      <div className="cv-note">
+        ℹ️ DOCX-to-Image conversion requires server-side rendering (LibreOffice) and is not available as a browser-only tool.
+        To view a DOCX as images: open it in the DOCX Editor, then use your browser's print-to-PDF or screenshot features.
+      </div>
+
       <div className="cv-card">
         <div
           className={`cv-dropzone ${dragging ? 'dragging' : ''}`}
-          aria-disabled={!apiAvailable}
-          onClick={() => apiAvailable && inputRef.current.click()}
-          onDragOver={(e) => { e.preventDefault(); if (apiAvailable) setDragging(true) }}
+          onClick={() => inputRef.current.click()}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e) => { e.preventDefault(); setDragging(false); if (apiAvailable) pickFile(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files) }}
         >
           <div className="cv-drop-icon">🗒️</div>
           <p className="cv-drop-text">Drag & drop a DOCX file here</p>
@@ -80,7 +41,6 @@ export default function DocxToImage() {
             type="file"
             accept=".docx"
             hidden
-            disabled={!apiAvailable}
             onChange={(e) => { pickFile(e.target.files); e.target.value = '' }}
           />
         </div>
@@ -92,62 +52,24 @@ export default function DocxToImage() {
               <span className="cv-file-size">{(file.size / 1024).toFixed(1)} KB</span>
               <button
                 className="cv-file-remove"
-                onClick={() => { setFile(null); setResults([]); setDone(false); setError('') }}
+                onClick={() => setFile(null)}
               >✕</button>
             </li>
           </ul>
         )}
 
-        <div className="cv-row">
-          <span className="cv-label">Output format:</span>
-          <select
-            className="cv-select"
-            value={format}
-            onChange={(e) => setFormat(e.target.value)}
-          >
-            <option value="jpeg">JPG</option>
-            <option value="png">PNG (lossless)</option>
-            <option value="webp">WEBP</option>
-          </select>
-        </div>
-
-        {converting && progress && (
-          <p style={{ color: '#a89fff', fontSize: '0.88rem' }}>⏳ {progress}</p>
-        )}
-        {error && <p className="cv-error">❌ {error}</p>}
-
         <div className="cv-actions">
           {file && (
-            <button
-              className="cv-btn-clear"
-              onClick={() => { setFile(null); setResults([]); setDone(false); setError('') }}
-            >
-              Clear
-            </button>
+            <button className="cv-btn-clear" onClick={() => setFile(null)}>Clear</button>
           )}
-          <button
-            className="cv-btn-convert"
-            disabled={!file || converting || !apiAvailable}
-            onClick={convert}
-          >
-            {converting ? <span className="cv-spinner" /> : `⬇ Convert to ${format.toUpperCase()}`}
+          <button className="cv-btn-convert" disabled>
+            ⬇ Convert to Images (unavailable without server)
           </button>
         </div>
 
-        {done && <p className="cv-success">✅ {results.length} page image(s) downloaded.</p>}
-
-        {results.length > 0 && (
-          <div className="cv-preview-grid">
-            {results.map((r, i) => (
-              <div key={i} className="cv-preview-item">
-                <img src={r.url} alt={r.name} />
-                <a href={r.url} download={r.name} className="cv-preview-dl">
-                  ⬇ {r.name}
-                </a>
-              </div>
-            ))}
-          </div>
-        )}
+        <p className="cv-note" style={{ marginTop: 12 }}>
+          This tool needs a backend server to run LibreOffice. This app runs 100% in your browser — no server is configured.
+        </p>
       </div>
     </div>
   )

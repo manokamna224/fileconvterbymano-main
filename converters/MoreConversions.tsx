@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { convertFiles, downloadBlob } from '../conversionApi'
 import { convertSpreadsheetFile, type SpreadsheetOperation } from './spreadsheetConversion'
 import { startLocalOcr, type LocalOcrOperation } from './ocrConversion'
 import { convertHeifToJpeg, convertPdfToPptx } from './localMediaConversions'
-import ApiAvailabilityNotice from './ApiAvailabilityNotice'
-import { useApiAvailability } from '../apiAvailability'
 import './MoreConversions.css'
 
 type ConversionRow = [id: string, label: string, extensions: string]
@@ -27,30 +24,22 @@ function isSpreadsheetOperation(operation: string): operation is SpreadsheetOper
   return SPREADSHEET_OPERATIONS.has(operation)
 }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 const GROUPS: ConversionGroup[] = [
-  {
-    label: 'Documents',
-    operations: [
-      ['html-to-pdf', 'HTML to PDF', '.html,.htm'],
-      ['markdown-to-pdf', 'Markdown to PDF', '.md,.markdown'],
-      ['markdown-to-docx', 'Markdown to DOCX', '.md,.markdown'],
-      ['text-to-pdf', 'Text to PDF', '.txt'],
-      ['rtf-to-pdf', 'RTF to PDF', '.rtf'],
-      ['odt-to-pdf', 'ODT to PDF', '.odt'],
-      ['xlsx-to-pdf', 'Excel to PDF', '.xlsx'],
-      ['docx-to-xlsx', 'Word to Excel', '.docx'],
-      ['xlsx-to-docx', 'Excel to Word', '.xlsx'],
-    ],
-  },
   {
     label: 'PDF and presentations',
     operations: [
       ['pdf-ocr', 'Scanned PDF to searchable PDF (local)', '.pdf'],
-      ['pdf-ocr-to-docx', 'Scanned PDF to DOCX (API)', '.pdf'],
       ['pdf-ocr-to-text', 'Scanned PDF to text (local)', '.pdf'],
-      ['pdf-to-excel', 'PDF tables to Excel (API)', '.pdf'],
       ['pdf-to-pptx', 'PDF pages to PowerPoint slides', '.pdf'],
-      ['ppt-to-image', 'PowerPoint to images', '.ppt,.pptx'],
     ],
   },
   {
@@ -75,21 +64,9 @@ const GROUPS: ConversionGroup[] = [
 ]
 
 const OUTPUT_EXTENSIONS: Record<string, string> = {
-  'html-to-pdf': 'pdf',
-  'markdown-to-pdf': 'pdf',
-  'markdown-to-docx': 'docx',
-  'text-to-pdf': 'pdf',
-  'rtf-to-pdf': 'pdf',
-  'odt-to-pdf': 'pdf',
-  'xlsx-to-pdf': 'pdf',
-  'docx-to-xlsx': 'xlsx',
-  'xlsx-to-docx': 'docx',
   'pdf-ocr': 'pdf',
-  'pdf-ocr-to-docx': 'docx',
   'pdf-ocr-to-text': 'txt',
-  'pdf-to-excel': 'xlsx',
   'pdf-to-pptx': 'pptx',
-  'ppt-to-image': 'zip',
   'csv-to-xlsx': 'xlsx',
   'xlsx-to-csv': 'csv',
   'csv-to-json': 'json',
@@ -103,7 +80,6 @@ const OUTPUT_EXTENSIONS: Record<string, string> = {
 
 const OCR_OPERATIONS = new Set<string>([
   'pdf-ocr',
-  'pdf-ocr-to-docx',
   'pdf-ocr-to-text',
   'image-ocr-to-text',
   'image-ocr-to-pdf',
@@ -117,14 +93,7 @@ function isLocalOcrOperation(operation: string): operation is LocalOcrOperation 
     || operation === 'image-ocr-to-pdf'
 }
 
-function isBrowserOperation(operation: string) {
-  return isSpreadsheetOperation(operation)
-    || isLocalOcrOperation(operation)
-    || LOCAL_MEDIA_OPERATIONS.has(operation)
-}
-
 export default function MoreConversions({ localOnly = false }: { localOnly?: boolean }) {
-  const { apiStatus, apiAvailable } = useApiAvailability()
   const visibleGroups = localOnly
     ? GROUPS
       .map((group) => ({ ...group, operations: group.operations.filter(([id]) => isLocalOcrOperation(id)) }))
@@ -141,18 +110,15 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
   const [status, setStatus] = useState('')
   const [progress, setProgress] = useState('')
   const [warning, setWarning] = useState('')
-  const [apiFallbackAvailable, setApiFallbackAvailable] = useState(false)
   const localOcrCancelRef = useRef<(() => void) | null>(null)
   const localMediaCancelRef = useRef<AbortController | null>(null)
   const [localMediaActive, setLocalMediaActive] = useState(false)
   const [jpegQuality, setJpegQuality] = useState(90)
   const selected = visibleGroups.flatMap((group) => group.operations).find(([id]) => id === operation)
-  const apiRequired = Boolean(operation) && !isBrowserOperation(operation)
 
   useEffect(() => () => localOcrCancelRef.current?.(), [])
 
   function chooseFiles(fileList: FileList | null) {
-    if (apiRequired && !apiAvailable) return
     const incoming = Array.from(fileList || [])
     if (!incoming.length) return
     const extensions = selected?.[2].split(',') ?? []
@@ -203,7 +169,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
     setStatus('')
     setProgress('')
     setWarning('')
-    setApiFallbackAvailable(false)
   }
 
   function chooseOperation(nextOperation: ConversionOperation) {
@@ -214,7 +179,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
     setStatus('')
     setProgress('')
     setWarning('')
-    setApiFallbackAvailable(false)
   }
 
   async function convertOneFile(file: File) {
@@ -255,23 +219,16 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
         setLocalOcrActive(false)
       }
     }
-    const blob = await convertFiles(
-      [file],
-      operation,
-      OCR_OPERATIONS.has(operation) ? { language } : {},
-      (job) => setProgress(job.message),
-    )
-    return { blob, extension: OUTPUT_EXTENSIONS[operation] }
+    throw new Error(`Unsupported operation: ${operation}`)
   }
 
   async function runConversion() {
-    if (!selected || !files.length || (apiRequired && !apiAvailable)) return
+    if (!selected || !files.length) return
     setWorking(true)
     setError('')
     setStatus('')
     setProgress('')
     setWarning('')
-    setApiFallbackAvailable(false)
     try {
       if (batch) {
         const { default: JSZip } = await import('jszip')
@@ -293,13 +250,10 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
       } else {
         const result = await convertOneFile(files[0])
         downloadBlob(result.blob, `converted.${result.extension}`)
-        setStatus(isSpreadsheetOperation(operation) || isLocalOcrOperation(operation) || LOCAL_MEDIA_OPERATIONS.has(operation)
-          ? 'Converted locally in your browser. Your file was not uploaded.'
-          : 'Conversion complete. Your download has started.')
+        setStatus('Converted locally in your browser. Your file was not uploaded.')
       }
     } catch (conversionError) {
       setError(conversionError instanceof Error ? conversionError.message : 'Conversion failed. Please try again.')
-      setApiFallbackAvailable(isLocalOcrOperation(operation) || LOCAL_MEDIA_OPERATIONS.has(operation))
     } finally {
       setWorking(false)
       setLocalOcrActive(false)
@@ -307,42 +261,11 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
     }
   }
 
-  async function runApiFallback() {
-    if (!apiAvailable || !files.length || (!isLocalOcrOperation(operation) && !LOCAL_MEDIA_OPERATIONS.has(operation))) return
-    setWorking(true)
-    setError('')
-    setStatus('')
-    try {
-      if (files.length === 1) {
-        const options: Record<string, string | number | boolean> = isLocalOcrOperation(operation) ? { language } : {}
-        const result = await convertFiles([files[0]], operation, options, (job) => setProgress(job.message))
-        downloadBlob(result, `converted.${OUTPUT_EXTENSIONS[operation]}`)
-      } else {
-        const { default: JSZip } = await import('jszip')
-        const zip = new JSZip()
-        for (const [index, file] of files.entries()) {
-          setProgress(`Uploading ${index + 1} of ${files.length}: ${file.name}`)
-          const options: Record<string, string | number | boolean> = isLocalOcrOperation(operation) ? { language } : {}
-          const result = await convertFiles([file], operation, options, (job) => setProgress(`${file.name}: ${job.message}`))
-          const safeName = file.name.replace(/[<>:"/\\|?*]+/g, '_').replace(/\.[^.]+$/, '')
-          zip.file(`${String(index + 1).padStart(2, '0')}-${safeName}.${OUTPUT_EXTENSIONS[operation]}`, result)
-        }
-        downloadBlob(await zip.generateAsync({ type: 'blob' }), 'ocr-api-fallback.zip')
-      }
-      setStatus('API fallback complete. The selected file(s) were uploaded to the configured conversion service.')
-      setApiFallbackAvailable(false)
-    } catch (fallbackError) {
-      setError(fallbackError instanceof Error ? fallbackError.message : 'API fallback failed. Please try again.')
-    } finally {
-      setWorking(false)
-    }
-  }
-
   return (
     <section className="more-conversions" aria-labelledby="more-conversions-heading">
       <header>
         <h1 id="more-conversions-heading">More conversions</h1>
-        <p>{localOnly ? 'Recognize English and Hindi text or create searchable PDFs entirely in your browser.' : 'OCR, document, spreadsheet, presentation, and image conversions.'}</p>
+        <p>{localOnly ? 'Recognize English and Hindi text or create searchable PDFs entirely in your browser.' : 'OCR, spreadsheet, presentation, and image conversions — all locally in your browser.'}</p>
         {!localOnly && <p>Enable batch mode to convert up to 10 matching files (100 MB combined) sequentially into a single ZIP.</p>}
       </header>
       <div className="more-conversions-card">
@@ -358,7 +281,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
                 setError('')
                 setStatus('')
                 setWarning('')
-                setApiFallbackAvailable(false)
               }}
             />
             <span>Batch conversion (up to 10 files, 100 MB combined)</span>
@@ -382,8 +304,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
           ))}
         </select>
 
-        {apiRequired && <ApiAvailabilityNotice status={apiStatus} />}
-
         {selected && (
           <>
             <label className="more-conversions-upload" htmlFor="conversion-file">
@@ -395,7 +315,7 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
               type="file"
               accept={selected[2]}
               multiple={batch}
-              disabled={working || (apiRequired && !apiAvailable)}
+              disabled={working}
               onChange={(event) => {
                 chooseFiles(event.target.files)
                 event.target.value = ''
@@ -412,12 +332,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
         {isLocalOcrOperation(operation) && (
           <p className="more-conversions-local-note">
             Runs in a Web Worker on this device. OCR language data loads from locally hosted assets and is cached for offline use after the first successful load. Limit: 100 MB and 200 PDF pages.
-          </p>
-        )}
-
-        {operation === 'pdf-ocr-to-docx' && (
-          <p className="more-conversions-local-note">
-            This conversion remains API-based; the PDF is uploaded to the configured conversion service.
           </p>
         )}
 
@@ -478,7 +392,7 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
 
         <button
           type="button"
-          disabled={!selected || !files.length || working || (apiRequired && !apiAvailable)}
+          disabled={!selected || !files.length || working}
           onClick={runConversion}
         >
           {working ? 'Processing…' : batch ? 'Convert and download ZIP' : 'Convert'}
@@ -499,18 +413,6 @@ export default function MoreConversions({ localOnly = false }: { localOnly?: boo
         {working && progress && <p role="status">{progress}</p>}
         {warning && <p className="more-conversions-warning" role="status">{warning}</p>}
         {status && <p className="more-conversions-status" role="status">{status}</p>}
-        {apiFallbackAvailable && (
-          <div className="more-conversions-fallback">
-            <p>The local conversion failed. Your file stayed on this device. The API fallback uploads the selected file(s) to the configured service.</p>
-            <ApiAvailabilityNotice status={apiStatus} />
-            {!localOnly && (
-              <button type="button" disabled={working || !apiAvailable} onClick={runApiFallback}>
-                Try API fallback (uploads file)
-              </button>
-            )}
-            {localOnly && apiAvailable && <a href="/login">Sign in to use the API fallback</a>}
-          </div>
-        )}
       </div>
     </section>
   )

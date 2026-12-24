@@ -1,9 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { CSSProperties } from 'react'
-import type { User } from 'firebase/auth'
-import { signOut } from 'firebase/auth'
-import { auth } from './firebase'
 import './HomePage.css'
 
 const ImageToPdf = lazy(() => import('./converters/ImageToPdf'))
@@ -34,7 +31,7 @@ const SECTIONS = [
   { id: 'pdf-to-docx',   icon: '📋', label: 'PDF → DOCX',    desc: 'PDF to editable Word document',           color: '#ff9800', component: PdfToDocx   },
   { id: 'docx-to-image', icon: '🗒️', label: 'DOCX → Image',  desc: 'Word pages → JPG / PNG images',           color: '#e91e63', component: DocxToImage },
   { id: 'ppt-to-pdf',    icon: '📊', label: 'PPT → PDF',     desc: 'PowerPoint slides to PDF',                color: '#ff5722', component: PptToPdf    },
-  { id: 'pdf-tools',     icon: '🧰', label: 'PDF Tools',      desc: 'Merge, split, reorder, rotate, protect, unlock, extract images and text', color: '#673ab7', component: PdfTools },
+  { id: 'pdf-tools',     icon: '🧰', label: 'PDF Tools',      desc: 'Merge, split, reorder, rotate, extract images and text', color: '#673ab7', component: PdfTools },
   { id: 'pdf-form-filler', icon: '📝', label: 'PDF Form Filler', desc: 'Fill existing interactive PDF forms privately in your browser', color: '#3f51b5', component: PdfFormFiller },
   { id: 'more-conversions', icon: '🧩', label: 'More Conversions', desc: 'OCR, HTML, Markdown, spreadsheet, HEIC, and presentation tools', color: '#009688', component: MoreConversions },
   { id: 'pdf-editor',    icon: '✏️', label: 'PDF Editor',    desc: 'Edit text, annotate, draw, sign PDFs',    color: '#2196f3', component: PdfEditor,  featured: true },
@@ -42,19 +39,15 @@ const SECTIONS = [
 ]
 
 const FAQS = [
-  { q: 'Where are files processed?',        a: 'Browser-local converters, PDF tools, form filling, OCR, and annotations process files on your device. Server-assisted conversions upload files to the configured API, where the self-hosted Docker setup stores job files temporarily and removes them after the configured retention period. Only upload files to a server you trust.' },
-  { q: 'Do I need to create an account?',   a: 'No account is needed for browser-local tools. Sign in with Firebase only when you use a server-assisted conversion or editor feature.' },
+  { q: 'Where are files processed?',        a: 'Everything runs in your browser. No files are uploaded to any server. All conversion, editing, and OCR happens locally on your device.' },
+  { q: 'Do I need to create an account?',   a: 'No. There is no account, login, or sign-up. All tools work immediately without any registration.' },
   { q: 'What file formats are supported?',  a: 'Tools support PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC/HEIF/AVIF, and common image formats. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
   { q: 'Does it work on mobile?',           a: 'Yes — the entire app is fully responsive and works on phones and tablets.' },
   { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Use the OCR conversion tools for scanned PDFs.' },
-  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. Text detection and replacement run locally when the optional API is unavailable; signed-in users can use the configured API when it is reachable. OCR scanned pages first; complex backgrounds or unavailable fonts may not match perfectly.' },
+  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. Text detection and replacement run locally in your browser. OCR scanned pages first; complex backgrounds or unavailable fonts may not match perfectly.' },
 ]
 
-export default function HomePage({ user, onLoginClick, onLogout }: {
-  user: User | null
-  onLoginClick: () => void
-  onLogout: () => void
-}) {
+export default function HomePage() {
   const navigate = useNavigate()
   const { toolId } = useParams()
   const activeSection = toolId || null
@@ -77,11 +70,6 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
     window.addEventListener('beforeinstallprompt', captureInstallPrompt)
     return () => window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
   }, [])
-
-  async function handleLogout() {
-    await signOut(auth)
-    onLogout()
-  }
 
   function scrollTo(id: string) {
     setMenuOpen(false)
@@ -117,7 +105,15 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
             <span>FileConvert <span className="hp-pro-badge">PRO</span></span>
           </button>
           <div className="hp-nav-right">
-            <AccountAction user={user} onLoginClick={onLoginClick} onLogout={handleLogout} />
+            <button
+              type="button"
+              className="hp-nav-btn hp-theme-toggle"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+              aria-pressed={theme === 'dark'}
+              onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+            >
+              {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+            </button>
           </div>
           <button className="hp-back-btn-nav" onClick={() => navigate('/')}>← Back to Home</button>
         </nav>
@@ -158,7 +154,6 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
             {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
           </button>
           {installPrompt && <button className="hp-nav-btn" onClick={installApp}>Install app</button>}
-          <AccountAction user={user} onLoginClick={onLoginClick} onLogout={handleLogout} />
           {/* Hamburger */}
           <button className="hp-hamburger" onClick={() => setMenuOpen((v) => !v)} aria-label="Menu">
             <span /><span /><span />
@@ -172,10 +167,6 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
           <button onClick={() => scrollTo('tools')}>🔄 Tools</button>
           <button onClick={() => scrollTo('about')}>ℹ️ About</button>
           <button onClick={() => scrollTo('faq')}>❓ FAQ</button>
-          <div className="hp-mm-sep" />
-          {user
-            ? <button onClick={() => { void handleLogout(); setMenuOpen(false) }}>Sign Out</button>
-            : <button onClick={() => { onLoginClick(); setMenuOpen(false) }}>Sign In</button>}
         </div>
       )}
 
@@ -184,7 +175,7 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
         <div className="hp-hero-inner">
           <div className="hp-hero-badge">🚀 All-in-One File Converter &amp; Editor</div>
           <h1>Convert &amp; Edit<br />Any File, Instantly</h1>
-          <p>PDF · Word · PowerPoint · Images — high-quality conversion and editing.<br />Use browser-local tools without an account; sign in only for server-assisted conversions.</p>
+          <p>PDF · Word · PowerPoint · Images — high-quality conversion and editing, entirely in your browser. No uploads, no account required.</p>
           <div className="hp-hero-ctas">
             <button className="hp-cta-primary" onClick={() => scrollTo('tools')}>Explore Tools →</button>
             <button className="hp-cta-secondary" onClick={() => scrollTo('about')}>Learn More</button>
@@ -248,12 +239,12 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
             </button>
           ))}
         </div>
-        {visibleConverters.length === 0 && <p className="hp-no-tools">No tools match “{toolSearch}”. Try another search.</p>}
+        {visibleConverters.length === 0 && <p className="hp-no-tools">No tools match "{toolSearch}". Try another search.</p>}
       </section>
 
       {/* Trust chips */}
       <div className="hp-trust-strip">
-        {['🔒 Self-hostable processing', '🧹 Temporary file cleanup', '📦 Batch ZIP workflows', '🖼️ Up to 300 DPI', '📱 Mobile friendly'].map((f) => (
+        {['🔒 100% browser-local processing', '🧹 No files uploaded', '📦 Batch ZIP workflows', '🖼️ Up to 300 DPI', '📱 Mobile friendly'].map((f) => (
           <div key={f} className="hp-trust-chip">{f}</div>
         ))}
       </div>
@@ -267,19 +258,17 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
             <div className="hp-section-eyebrow">About the App</div>
             <h2>Built for privacy.<br />Built for speed.</h2>
             <p>
-              FileConvert PRO combines offline-capable browser tools with optional server-assisted conversions.
-              Only selected conversions and PDF text replacements use the configured API; local tools keep
-              processing on this device.
+              FileConvert PRO runs entirely in your browser. Every conversion, PDF operation, OCR, and
+              document edit happens on your device — nothing is ever sent to a server.
             </p>
             <p>
-              For privacy, deploy the API on infrastructure you control and configure network access,
-              HTTPS, and any access controls required by your use case.
+              No account required, no data collected. Open the app, pick a tool, and get your file.
             </p>
             <div className="hp-about-points">
               {[
-                { icon: '🔒', title: 'Self-hostable',         body: 'Run the conversion API and web app together using Docker Compose.' },
-                { icon: '🧹', title: 'Temporary processing',  body: 'Queued job files are stored temporarily and removed after their retention period.' },
-                { icon: '📝', title: 'Document editors',      body: 'PDF text replacement can use the optional API or run locally; other PDF annotations and DOCX editing run in the browser.' },
+                { icon: '🔒', title: '100% private',          body: 'Files never leave your device. All processing happens in your browser.' },
+                { icon: '⚡', title: 'No sign-up needed',     body: 'No account, no login, no waiting. Every tool is available instantly.' },
+                { icon: '📝', title: 'Document editors',      body: 'PDF text replacement, annotations, drawing, signing, and DOCX editing all run locally.' },
                 { icon: '🆓', title: 'Free forever',          body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
               ].map((p) => (
                 <div key={p.title} className="hp-about-point">
@@ -322,7 +311,7 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
             <div className="hp-dev-stack">
               <span className="hp-dev-stack-label">🛠️ Tech Stack</span>
               <div className="hp-dev-chips">
-                {['React','JavaScript','HTML/CSS','Node.js','Firebase','Git','Vite','Python'].map((t) => (
+                {['React','JavaScript','HTML/CSS','Node.js','Git','Vite','Python'].map((t) => (
                   <span key={t} className="hp-dev-chip">{t}</span>
                 ))}
               </div>
@@ -373,9 +362,9 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
               <span className="hp-brand-icon">⇄</span>
               <span>FileConvert <span className="hp-pro-badge">PRO</span></span>
             </div>
-            <p>File conversion and editing tools with a self-hostable conversion backend.</p>
+            <p>File conversion and editing tools — 100% in your browser, no server required.</p>
             <div className="hp-footer-badges">
-              <span>🔒 GDPR Safe</span>
+              <span>🔒 100% Local</span>
               <span>🌐 Open Source</span>
               <span>⚡ Instant</span>
             </div>
@@ -452,25 +441,6 @@ export default function HomePage({ user, onLoginClick, onLogout }: {
         </div>
       </footer>
 
-    </div>
-  )
-}
-
-function AccountAction({ user, onLoginClick, onLogout }: {
-  user: User | null
-  onLoginClick: () => void
-  onLogout: () => void
-}) {
-  if (!user) return <button className="hp-nav-btn" onClick={onLoginClick}>Sign In</button>
-
-  return (
-    <div className="hp-nav-user">
-      {user.photoURL
-        ? <img src={user.photoURL} alt="profile" className="hp-avatar" referrerPolicy="no-referrer" />
-        : <div className="hp-avatar-fallback">{(user.displayName || user.email || 'U')[0].toUpperCase()}</div>
-      }
-      <span className="hp-nav-name">{user.displayName || user.email}</span>
-      <button className="hp-nav-btn" onClick={onLogout}>Sign Out</button>
     </div>
   )
 }

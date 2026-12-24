@@ -82,7 +82,6 @@ export default function SeoPages({ page }: { page: PageKind }) {
         <div>
           <Link to="/about">About</Link>
           <Link to="/faq">FAQ</Link>
-          <Link className="seo-signin" to="/login">Sign in</Link>
         </div>
       </nav>
       {feature ? (

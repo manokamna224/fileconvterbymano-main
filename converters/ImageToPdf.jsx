@@ -1,6 +1,14 @@
 import { useState, useRef } from 'react'
-import { downloadBlob } from '../conversionApi'
 import { convertImagesToPdfLocal } from './imageToPdfLocal'
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 const ACCEPT = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff'
 const TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp', 'image/gif', 'image/tiff', 'image/tif']
