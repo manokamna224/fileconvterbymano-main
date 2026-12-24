@@ -119,7 +119,7 @@ export default function SeoPages({ page }: { page: PageKind }) {
           <h2>Does OCR work on scanned documents?</h2>
           <p>Yes. Image and PDF OCR run locally in English and Hindi. OCR-assisted PDF-to-DOCX uses the configured conversion API.</p>
           <h2>Can I use the app offline?</h2>
-          <p>Browser-local tools work offline after the app shell and required assets have been cached. API-assisted tools require VITE_CONVERSION_API_URL, a reachable service, network access, and sign-in when the service requires authentication.</p>
+          <p>Browser-local tools work offline after the app shell and required assets have been cached.</p>
           <Link className="seo-cta" to="/">Browse conversion tools</Link>
         </article>
       ) : (
