@@ -7,3 +7,12 @@ dist
 !.env.example
 playwright-report
 test-results
+build_output.txt
+install-err.txt
+install-out.txt
+npm-install.log
+run-all.log
+run-all.ps1
+run_build.ps1
+git_output.txt
+git2.txt
