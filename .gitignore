@@ -18,3 +18,4 @@ run-all.ps1
 run_build.ps1
 git_output.txt
 git2.txt
+.wrangler/
