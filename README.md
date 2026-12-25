@@ -31,13 +31,15 @@ Set no `VITE_CONVERSION_API_URL` for a static-only deployment. Cloudflare Pages 
 
 | 100% Browser-Local (Offline, No Login) | Optional Heavy-Conversion API |
 | --- | --- |
-| Images → PDF; PDF → images; PDF → image-based PPTX (one image slide per page) | DOCX/PPTX/Excel → PDF |
+| DOCX → PDF (local DOCX preview and PDF export); Images → PDF; PDF → images; PDF → image-based PPTX (one image slide per page) | PPT/PPTX/Excel → PDF |
 | PDF merge, split, reorder, rotate, watermark, page numbers, text/image extraction, and interactive form filling | PDF → DOCX and PDF table extraction → XLSX |
 | CSV, XLSX, and JSON conversions; browser-supported document conversions | Full `qpdf` / `Ghostscript` modes, including server-side PDF compression and protection |
 | Local OCR to text or searchable PDF (English and Hindi) | DOCX/XLSX document conversions and office/PDF-to-image ZIP conversions that require server rendering |
 | HEIC/HEIF/AVIF → JPG; sequential batches of up to 10 files / 100 MB combined | Other conversions explicitly marked as API-assisted in the app |
 
-The API badge and submit state show whether a server-assisted tool is configured and reachable. When the API is unavailable, local tools remain usable; sign-in is requested only when a reachable API requires it. You can use local PDF tools without an account.
+DOCX → PDF renders OOXML documents in the browser with `docx-preview`, then downloads a PDF or opens the browser's vector-text print-to-PDF flow. Complex Word effects (floating shapes, macros, and custom system fonts) may differ slightly from Microsoft Word. Single-page PDF → Images downloads the selected image directly; multi-page PDFs show a preview grid with individual downloads, a Download All Images action, and an optional ZIP.
+
+API-only tools are hidden from the main tool grid unless `VITE_CONVERSION_API_URL` is configured and its `/api/health` endpoint is reachable. When the API is unavailable, browser-local tools remain usable. You can use local PDF tools without an account.
 
 Browser-local PDFs are validated and processed in the browser. The app enforces relevant file/page limits, including 100 MB and 200 pages for PDF-to-image/PPTX workflows. PDF-to-PPTX creates one image-based slide per page, not editable text or shapes. HEIC/HEIF/AVIF batch conversion reports an individual file failure instead of producing a partial ZIP. Unlock encrypted PDFs before using local PDF tools.
 

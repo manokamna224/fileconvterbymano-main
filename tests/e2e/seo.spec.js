@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, WidthType } from 'docx'
 import { PDFDocument } from 'pdf-lib'
 
 test('public feature pages expose searchable metadata and local-tool navigation', async ({ page }) => {
@@ -11,14 +12,103 @@ test('public feature pages expose searchable metadata and local-tool navigation'
 })
 
 test('the app and local PDF tools are available without a sign-in gate', async ({ page }) => {
+  const consoleErrors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text())
+  })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Convert & Edit/ })).toBeVisible()
   await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PDF Tools/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /PDF Editor/ })).toHaveCount(0)
+  await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PowerPoint → PDF/ })).toHaveCount(0)
+  await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PDF → DOCX/ })).toHaveCount(0)
+  await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /DOCX → Image/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /unavailable without server/i })).toHaveCount(0)
 
   await page.goto('/tools/pdf-tools')
   await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Merge PDFs' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('DOCX to PDF validates OOXML, renders locally, and exports PDF or print output', async ({ page }) => {
+  const errors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  const document = new Document({
+    sections: [{
+      children: [
+        new Paragraph({ text: 'Local DOCX heading', heading: HeadingLevel.HEADING_1 }),
+        new Paragraph({ text: 'A rendered bullet item', bullet: { level: 0 } }),
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          rows: [new TableRow({
+            children: [
+              new TableCell({ children: [new Paragraph('First table cell')] }),
+              new TableCell({ children: [new Paragraph('Second table cell')] }),
+            ],
+          })],
+        }),
+      ],
+    }],
+  })
+  const input = Buffer.from(await Packer.toBuffer(document))
+  await page.goto('/tools/docx-to-pdf')
+  await page.locator('#docx-to-pdf-file').setInputFiles({
+    name: 'styled-document.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: input,
+  })
+
+  const preview = page.locator('.docx-preview-wrapper > section.docx-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview.getByText('Local DOCX heading')).toBeVisible()
+  await expect(preview.getByText('A rendered bullet item')).toBeVisible()
+  await expect(preview.getByText('First table cell')).toBeVisible()
+  const pageStyle = await preview.evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    minHeight: getComputedStyle(element).minHeight,
+    color: getComputedStyle(element).color,
+    height: getComputedStyle(element).height,
+  }))
+  expect(pageStyle.background).toBe('rgb(255, 255, 255)')
+  expect(pageStyle.color).toBe('rgb(17, 24, 39)')
+  expect(Number.parseFloat(pageStyle.minHeight)).toBeGreaterThan(1120)
+  expect(pageStyle.height).not.toBe('0px')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '⬇ Download PDF' }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('styled-document.pdf')
+  const { readFile } = await import('node:fs/promises')
+  const output = await PDFDocument.load(await readFile(await download.path()))
+  expect(output.getPageCount()).toBeGreaterThan(0)
+
+  await page.evaluate(() => { window.print = () => { window.__printCalled = true } })
+  await page.getByRole('button', { name: 'Print to PDF' }).click()
+  expect(await page.evaluate(() => window.__printCalled)).toBeTruthy()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.hp-nav')).toBeHidden()
+  await expect(page.locator('.docx-preview-wrapper')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('DOCX to PDF reports invalid and password-protected inputs clearly', async ({ page }) => {
+  await page.goto('/tools/docx-to-pdf')
+  await page.locator('#docx-to-pdf-file').setInputFiles({
+    name: 'corrupt.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from('not a docx'),
+  })
+  await expect(page.getByRole('alert')).toContainText('not a valid DOCX')
+
+  await page.locator('#docx-to-pdf-file').setInputFiles({
+    name: 'encrypted.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+  })
+  await expect(page.getByRole('alert')).toContainText('password-protected or encrypted')
 })
 
 test('DOCX editor keeps long content on a white page and exports through browser print', async ({ page }) => {
@@ -58,10 +148,11 @@ test('DOCX editor keeps long content on a white page and exports through browser
   expect(await page.locator('.dxe-page-shadow').evaluate((element) => getComputedStyle(element).boxShadow)).toBe('none')
 })
 
-test('server-assisted DOCX conversion clearly shows when no backend is configured', async ({ page }) => {
+test('DOCX-to-PDF remains available locally with no backend configured', async ({ page }) => {
   await page.goto('/tools/docx-to-pdf')
-  await expect(page.getByText(/DOCX-to-PDF conversion requires server-side rendering/)).toBeVisible()
-  await expect(page.getByRole('button', { name: /Convert to PDF \(unavailable without server\)/ })).toBeDisabled()
+  await expect(page.getByText('📝 DOCX → PDF')).toBeVisible()
+  await expect(page.getByRole('button', { name: '⬇ Download PDF' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Print to PDF' })).toBeDisabled()
   await expect(page.locator('.api-availability-notice')).toHaveCount(0)
 })
 

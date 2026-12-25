@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { CSSProperties } from 'react'
+import { useApiAvailability } from '../lib/apiAvailability'
 import './HomePage.css'
 
 const ImageToPdf = lazy(() => import('./local/ImageToPdf'))
@@ -36,6 +37,8 @@ const SECTIONS = [
   { id: 'docx-editor',   icon: '📄', label: 'DOCX Editor',   desc: 'Full rich-text Word document editor',     color: '#4caf50', component: DocxEditor, featured: true },
 ]
 
+const API_ONLY_TOOL_IDS = new Set(['pdf-to-docx', 'docx-to-image', 'ppt-to-pdf'])
+
 const FAQS = [
   { q: 'Where are files processed?',        a: 'Everything runs in your browser. No files are uploaded to any server. All conversion, editing, and OCR happens locally on your device.' },
   { q: 'Do I need to create an account?',   a: 'No. There is no account, login, or sign-up. All tools work immediately without any registration.' },
@@ -53,6 +56,7 @@ export default function HomePage() {
   const [toolSearch, setToolSearch] = useState('')
   const [theme, setTheme] = useState(() => localStorage.getItem('fileconvert-theme') || 'dark')
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const { apiAvailable } = useApiAvailability()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -85,9 +89,12 @@ export default function HomePage() {
     setInstallPrompt(null)
   }
 
-  const active = SECTIONS.find((s) => s.id === activeSection)
+  const visibleSections = SECTIONS.filter((section) => (
+    apiAvailable || !API_ONLY_TOOL_IDS.has(section.id)
+  ))
+  const active = visibleSections.find((s) => s.id === activeSection)
   const ActiveComponent = active?.component
-  const visibleConverters = SECTIONS.filter((section) => (
+  const visibleConverters = visibleSections.filter((section) => (
     !section.featured
     && `${section.label} ${section.desc}`.toLowerCase().includes(toolSearch.trim().toLowerCase())
   ))

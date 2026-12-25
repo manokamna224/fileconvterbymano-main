@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 export type ApiAvailabilityStatus = 'unconfigured' | 'checking' | 'available' | 'offline'
 
@@ -32,6 +32,9 @@ function getSnapshot() {
 
 export function useApiAvailability() {
   const apiStatus = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  useEffect(() => {
+    startApiAvailabilityMonitoring()
+  }, [])
   return {
     apiStatus,
     apiAvailable: apiStatus === 'available',

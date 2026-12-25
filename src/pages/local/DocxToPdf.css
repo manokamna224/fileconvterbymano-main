@@ -1,0 +1,111 @@
+.docx-to-pdf .docx-preview-shell {
+  overflow: auto;
+  border-radius: 8px;
+  background: #f1f5f9;
+}
+
+.docx-to-pdf .docx-preview-style-container {
+  display: none;
+}
+
+.docx-to-pdf .docx-preview-wrapper {
+  box-sizing: border-box;
+  align-items: center;
+  min-width: 100%;
+  padding: 24px;
+  background: #f1f5f9;
+}
+
+.docx-to-pdf .docx-preview-wrapper > section.docx-preview {
+  box-sizing: border-box;
+  width: min(210mm, calc(100vw - 72px)) !important;
+  min-width: 0;
+  min-height: 297mm;
+  height: auto !important;
+  overflow: visible !important;
+  margin: 0 auto 24px;
+  padding: 24mm;
+  background: #ffffff !important;
+  color: #111827 !important;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.2);
+}
+
+.docx-print-button {
+  color: #e0e0f0;
+}
+
+@media (max-width: 700px) {
+  .docx-to-pdf .docx-preview-wrapper {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .docx-to-pdf .docx-preview-wrapper > section.docx-preview {
+    width: min(210mm, calc(100vw - 48px)) !important;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html, body, #root, .hp-root, .hp-tool-view {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .hp-nav,
+  .docx-to-pdf > header,
+  .docx-to-pdf > .cv-note,
+  .docx-to-pdf .cv-card > :not(.docx-preview-shell) {
+    display: none !important;
+  }
+
+  .docx-to-pdf,
+  .docx-to-pdf .cv-card,
+  .docx-to-pdf .docx-preview-shell {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: #ffffff !important;
+    box-shadow: none;
+  }
+
+  .docx-to-pdf .docx-preview-wrapper {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: #ffffff !important;
+  }
+
+  .docx-to-pdf .docx-preview-wrapper > section.docx-preview {
+    width: 210mm !important;
+    min-width: 0;
+    min-height: 297mm;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0;
+    padding: 24mm;
+    color: #111827 !important;
+    background: #ffffff !important;
+    box-shadow: none;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .docx-to-pdf .docx-preview-wrapper > section.docx-preview:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
