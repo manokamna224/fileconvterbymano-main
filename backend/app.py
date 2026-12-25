@@ -28,7 +28,7 @@ from firebase_admin.exceptions import FirebaseError
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from google.auth.exceptions import DefaultCredentialsError
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 from PIL import Image
 from pillow_heif import register_heif_opener
 from starlette.background import BackgroundTask
@@ -65,7 +65,6 @@ logger.propagate = False
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "file-converter-6f6eb")
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
 MAX_PDF_PAGES = int(os.getenv("MAX_PDF_PAGES", "200"))
-MAX_PDF_TEXT_EDITS = 5000
 CONVERSION_TIMEOUT_SECONDS = int(os.getenv("CONVERSION_TIMEOUT_SECONDS", "120"))
 RATE_LIMIT_REQUESTS_PER_MINUTE = int(os.getenv("RATE_LIMIT_REQUESTS_PER_MINUTE", "10"))
 RATE_LIMIT_WINDOW_SECONDS = 60
@@ -85,7 +84,7 @@ OCR_OPERATIONS = {
     "image-ocr-to-pdf",
 }
 OCR_LANGUAGES = {"eng", "hin", "eng+hin"}
-PROTECTED_API_PATHS = {"/api/convert", "/api/pdf/text", "/api/pdf/edit-text"}
+PROTECTED_API_PATHS = {"/api/convert"}
 register_heif_opener()
 
 if CONVERSION_TIMEOUT_SECONDS < 1:
@@ -405,21 +404,6 @@ def _check_pdf_pages(path: Path) -> None:
         raise ConversionError("The PDF is invalid or could not be opened.") from error
 
 
-def _open_pdf_bytes(payload: bytes):
-    try:
-        document = fitz.open(stream=payload, filetype="pdf")
-        _validate_pdf_document(document)
-        return document
-    except ConversionError:
-        if "document" in locals():
-            document.close()
-        raise
-    except Exception as error:
-        if "document" in locals():
-            document.close()
-        raise ConversionError("The PDF is invalid or could not be opened.") from error
-
-
 def _validate_upload_signature(suffix: str, payload: bytes) -> None:
     signatures = {
         ".jpg": payload.startswith(b"\xff\xd8\xff"),
@@ -462,266 +446,6 @@ def _validate_upload_signature(suffix: str, payload: bytes) -> None:
         valid = True
     if not valid:
         raise HTTPException(status_code=415, detail="The file content does not match its extension.")
-
-
-async def _read_pdf_upload(upload: UploadFile) -> bytes:
-    try:
-        if Path(upload.filename or "").suffix.lower() != ".pdf":
-            raise HTTPException(status_code=415, detail="Please upload a PDF file.")
-        payload = await upload.read(MAX_UPLOAD_BYTES + 1)
-        if len(payload) > MAX_UPLOAD_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail=f"Upload size exceeds {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
-            )
-        return payload
-    finally:
-        await upload.close()
-
-
-def _pdf_span_id(page_number: int, block_index: int, line_index: int, span_index: int) -> str:
-    return f"{page_number}:{block_index}:{line_index}:{span_index}"
-
-
-def _iter_pdf_spans(page):
-    for block_index, block in enumerate(page.get_text("dict")["blocks"]):
-        if block.get("type") != 0:
-            continue
-        for line_index, line in enumerate(block.get("lines", [])):
-            direction = line.get("dir", (1, 0))
-            if abs(direction[1]) > 0.02 or direction[0] < 0:
-                continue
-            for span_index, span in enumerate(line.get("spans", [])):
-                text = span.get("text", "")
-                if text.strip():
-                    yield block_index, line_index, span_index, line, span
-
-
-def _describe_pdf_spans(document) -> list[dict]:
-    result = []
-    for page_index in range(document.page_count):
-        page = document[page_index]
-        page_number = page_index + 1
-        for block_index, line_index, span_index, line, span in _iter_pdf_spans(page):
-            x0, y0, x1, y1 = span["bbox"]
-            origin_x, origin_y = span["origin"]
-            flags = int(span.get("flags", 0))
-            color = int(span.get("color", 0))
-            result.append({
-                "id": _pdf_span_id(page_number, block_index, line_index, span_index),
-                "page": page_number,
-                "text": span["text"],
-                "bbox": [x0, y0, x1, y1],
-                "origin": [origin_x, origin_y],
-                "font": span.get("font", "Helvetica"),
-                "size": float(span.get("size", 12)),
-                "color": f"#{(color >> 16) & 255:02x}{(color >> 8) & 255:02x}{color & 255:02x}",
-                "bold": bool(flags & 16),
-                "italic": bool(flags & 2),
-            })
-    return result
-
-
-def _span_from_id(document, span_id: str):
-    parts = span_id.split(":")
-    if len(parts) != 4 or not all(part.isdigit() for part in parts):
-        raise ConversionError("A text edit refers to an invalid PDF text position.")
-    page_number, block_index, line_index, span_index = map(int, parts)
-    if not 1 <= page_number <= document.page_count:
-        raise ConversionError("A text edit refers to a page that is not in this PDF.")
-    page = document[page_number - 1]
-    blocks = page.get_text("dict")["blocks"]
-    if block_index >= len(blocks):
-        raise ConversionError("The PDF changed before the text edit could be applied.")
-    block = blocks[block_index]
-    lines = block.get("lines", [])
-    if line_index >= len(lines):
-        raise ConversionError("The PDF changed before the text edit could be applied.")
-    spans = lines[line_index].get("spans", [])
-    if span_index >= len(spans) or not spans[span_index].get("text", "").strip():
-        raise ConversionError("The selected PDF text could not be found.")
-    if abs(lines[line_index].get("dir", (1, 0))[1]) > 0.02:
-        raise ConversionError("Rotated PDF text cannot be edited in place.")
-    return page, spans[span_index]
-
-
-def _standard_pdf_font(font_name: str, bold: bool, italic: bool) -> str:
-    normalized = font_name.lower()
-    if "courier" in normalized or "mono" in normalized:
-        return "cobi" if bold and italic else "cobo" if bold else "coit" if italic else "cour"
-    if "times" in normalized or "serif" in normalized:
-        return "tibi" if bold and italic else "tibo" if bold else "tiit" if italic else "tiro"
-    return "hebi" if bold and italic else "hebo" if bold else "heit" if italic else "helv"
-
-
-def _normalize_pdf_font_name(font_name: str) -> str:
-    return re.sub(r"^[A-Z]{6}\+", "", font_name, flags=re.IGNORECASE).lower()
-
-
-def _font_supports_text(font_data: bytes, text: str) -> bool:
-    try:
-        font = fitz.Font(fontbuffer=font_data)
-        return all(character.isspace() or font.has_glyph(ord(character)) for character in text)
-    except Exception as error:
-        logger.warning("Could not inspect an embedded PDF font: %s", error)
-        return False
-
-
-def _font_for_pdf_span(document, page, span, text: str, font_cache: dict, warnings: set[str]) -> str:
-    font_name = span.get("font", "Helvetica")
-    bold = bool(span.get("flags", 0) & 16)
-    italic = bool(span.get("flags", 0) & 2)
-    fallback = _standard_pdf_font(font_name, bold, italic)
-    normalized_name = _normalize_pdf_font_name(font_name)
-    cache_key = (page.number, normalized_name)
-    if cache_key in font_cache:
-        cached_data, cached_name = font_cache[cache_key]
-        if cached_data and _font_supports_text(cached_data, text):
-            if cached_name:
-                return cached_name
-            embedded_name = f"FEdit{page.number}_{len(font_cache)}"
-            try:
-                page.insert_font(fontname=embedded_name, fontbuffer=cached_data)
-                font_cache[cache_key] = (cached_data, embedded_name)
-                return embedded_name
-            except Exception as error:
-                logger.warning("Could not embed PDF font %s; using a standard font: %s", font_name, error)
-                warnings.add("Some original fonts were unavailable; a standard substitute was used.")
-                return fallback
-        if cached_data:
-            warnings.add("Some original fonts lacked the replacement characters; a standard substitute was used.")
-            return fallback
-        return fallback
-
-    matching_font_found = False
-    for font_info in page.get_fonts(full=True):
-        xref, _, _, base_font = font_info[:4]
-        candidate = _normalize_pdf_font_name(base_font)
-        if not xref or candidate != normalized_name:
-            continue
-        matching_font_found = True
-        try:
-            _, _, _, font_data = document.extract_font(xref)
-            if font_data:
-                if _font_supports_text(font_data, text):
-                    embedded_name = f"FEdit{page.number}_{len(font_cache)}"
-                    page.insert_font(fontname=embedded_name, fontbuffer=font_data)
-                    font_cache[cache_key] = (font_data, embedded_name)
-                    return embedded_name
-                font_cache[cache_key] = (font_data, None)
-                warnings.add("Some original fonts lacked the replacement characters; a standard substitute was used.")
-                return fallback
-        except Exception as error:
-            logger.warning("Could not embed PDF font %s; using a standard font: %s", font_name, error)
-            warnings.add("Some original fonts were unavailable; a standard substitute was used.")
-            break
-
-    font_cache[cache_key] = (None, None)
-    if matching_font_found or not normalized_name.startswith(("helvetica", "times-roman", "timesroman", "courier")):
-        warnings.add("Some original fonts were unavailable; a standard substitute was used.")
-    return fallback
-
-
-def _apply_pdf_text_edits(payload: bytes, edits: list[dict]) -> tuple[bytes, set[str]]:
-    document = _open_pdf_bytes(payload)
-    warnings = set()
-    font_cache = {}
-    try:
-        replacements = []
-        seen_ids = set()
-        for edit in edits:
-            if not isinstance(edit, dict):
-                raise ConversionError("Text edits must be objects.")
-            span_id = edit.get("id")
-            text = edit.get("text")
-            original_text = edit.get("originalText")
-            if (
-                not isinstance(span_id, str)
-                or not isinstance(text, str)
-                or len(text) > 10_000
-                or not isinstance(original_text, str)
-            ):
-                raise ConversionError("A text edit is malformed or too long.")
-            if span_id in seen_ids:
-                raise ConversionError("A PDF text position can only be edited once per request.")
-            seen_ids.add(span_id)
-            page, span = _span_from_id(document, span_id)
-            if span["text"] != original_text:
-                raise ConversionError("The PDF text no longer matches the selected line. Reopen the PDF and try again.")
-            font_name = _font_for_pdf_span(document, page, span, text, font_cache, warnings)
-            replacements.append((page, span, text, font_name))
-
-        pages_to_redact = {}
-        for page, span, _, _ in replacements:
-            x0, y0, x1, y1 = span["bbox"]
-            rect = fitz.Rect(x0, y0, x1, y1)
-            pages_to_redact.setdefault(page.number, (page, []))[1].append(rect)
-
-        for page, rects in pages_to_redact.values():
-            for rect in rects:
-                page.add_redact_annot(rect, fill=(1, 1, 1), cross_out=False)
-            page.apply_redactions(images=0, graphics=0, text=0)
-
-        for page, span, text, font_name in replacements:
-            if text:
-                color = int(span.get("color", 0))
-                rgb_color = ((color >> 16 & 255) / 255, (color >> 8 & 255) / 255, (color & 255) / 255)
-                try:
-                    page.insert_text(
-                        span["origin"],
-                        text,
-                        fontname=font_name,
-                        fontsize=span.get("size", 12),
-                        color=rgb_color,
-                        overlay=True,
-                    )
-                except Exception as error:
-                    raise ConversionError("Could not place replacement text using this PDF's font.") from error
-        return document.tobytes(garbage=4, deflate=True), warnings
-    finally:
-        document.close()
-
-
-@app.post("/api/pdf/text")
-async def extract_pdf_text(file: UploadFile = File(...)):
-    payload = await _read_pdf_upload(file)
-    try:
-        document = _open_pdf_bytes(payload)
-    except ConversionError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    try:
-        items = await run_in_threadpool(_describe_pdf_spans, document)
-        return {"items": items}
-    finally:
-        document.close()
-
-
-@app.post("/api/pdf/edit-text")
-async def edit_pdf_text(
-    file: UploadFile = File(...),
-    edits: str = Form(...),
-):
-    payload = await _read_pdf_upload(file)
-    try:
-        parsed_edits = json.loads(edits)
-    except json.JSONDecodeError as error:
-        raise HTTPException(status_code=400, detail="Text edits must be valid JSON.") from error
-    if not isinstance(parsed_edits, list) or not parsed_edits:
-        raise HTTPException(status_code=400, detail="Provide at least one PDF text edit.")
-    if len(parsed_edits) > MAX_PDF_TEXT_EDITS:
-        raise HTTPException(status_code=413, detail=f"A maximum of {MAX_PDF_TEXT_EDITS} text edits can be applied at once.")
-    try:
-        result, warnings = await run_in_threadpool(_apply_pdf_text_edits, payload, parsed_edits)
-    except ConversionError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    response_headers = {}
-    if warnings:
-        response_headers["X-Pdf-Edit-Warning"] = "Some original fonts were unavailable; a standard substitute was used."
-    return Response(
-        content=result,
-        media_type="application/pdf",
-        headers=response_headers,
-    )
 
 
 def _convert_with_libreoffice(source: Path, workdir: Path, filter_name: str) -> Path:

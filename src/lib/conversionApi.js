@@ -125,40 +125,6 @@ export async function convertFiles(files, operation, options = {}, onProgress = 
   return blob
 }
 
-export async function extractPdfText(file) {
-  const form = new FormData()
-  form.append('file', file, file.name)
-  const response = await authenticatedFetch('/pdf/text', { method: 'POST', body: form })
-  if (!response.ok) {
-    throw new Error(getErrorMessage(await response.text(), response.status))
-  }
-
-  const result = await response.json()
-  if (!Array.isArray(result.items)) {
-    throw new Error('The conversion server returned invalid PDF text data.')
-  }
-  return result.items
-}
-
-export async function applyPdfTextEdits(file, edits) {
-  const form = new FormData()
-  form.append('file', file, file.name)
-  form.append('edits', JSON.stringify(edits))
-  const response = await authenticatedFetch('/pdf/edit-text', { method: 'POST', body: form })
-  if (!response.ok) {
-    throw new Error(getErrorMessage(await response.text(), response.status))
-  }
-
-  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
-  if (contentType && contentType !== 'application/pdf' && contentType !== 'application/octet-stream') {
-    throw new Error('The text-editing service returned an unexpected response.')
-  }
-  return {
-    blob: await response.blob(),
-    warning: response.headers.get('x-pdf-edit-warning') || '',
-  }
-}
-
 export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')

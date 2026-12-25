@@ -5,7 +5,7 @@ const FEATURES = {
   'pdf-tools': {
     title: 'PDF tools',
     description: 'Merge, split, reorder, rotate, compress, protect, and extract PDF documents.',
-    detail: 'Merge, split, reorder, rotate, annotate, fill forms, and extract content in your browser, including offline after assets are cached. Compression, encryption, and unlocking use the optional API.',
+    detail: 'Merge, split, reorder, rotate, add watermarks and page numbers, fill forms, and extract content in your browser, including offline after assets are cached. Compression, encryption, and unlocking use the optional API.',
   },
   'document-converter': {
     title: 'Document converter',
@@ -36,7 +36,7 @@ const PAGE_META = {
   },
   faq: {
     title: 'File converter FAQ',
-    description: 'Answers about supported formats, privacy, conversion limits, and PDF editing.',
+    description: 'Answers about supported formats, privacy, conversion limits, and PDF tools.',
   },
   'not-found': {
     title: 'Page not found',

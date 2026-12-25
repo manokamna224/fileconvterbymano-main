@@ -83,7 +83,7 @@ async function onePagePdf(width = 72, height = 72, color) {
   return Buffer.from(await document.save())
 }
 
-async function convertAndReadZip(page, pdfBytes, { format = 'png', dpi = '72', name = 'input.pdf' } = {}) {
+async function prepareConversion(page, pdfBytes, { format = 'png', dpi = '72', name = 'input.pdf' } = {}) {
   await page.goto('/local/pdf-to-image')
   await page.locator('#pdf-to-image-file').setInputFiles({
     name,
@@ -92,28 +92,40 @@ async function convertAndReadZip(page, pdfBytes, { format = 'png', dpi = '72', n
   })
   await page.locator('#pdf-to-image-format').selectOption(format)
   await page.locator('#pdf-to-image-dpi').selectOption(dpi)
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: `⬇ Convert to ${format.toUpperCase()}` }).click()
-  const download = await downloadPromise
-  const zip = await JSZip.loadAsync(await readFile(await download.path()))
-  return zip
 }
 
-test('renders at 72 and 300 DPI with one zero-padded image per page', async ({ page }) => {
+async function startConversion(page, pdfBytes, options = {}) {
+  await prepareConversion(page, pdfBytes, options)
+  const format = options.format || 'png'
+  await page.getByRole('button', { name: `⬇ Convert to ${format.toUpperCase()}` }).click()
+}
+
+async function convertAndReadImage(page, pdfBytes, options = {}) {
+  await prepareConversion(page, pdfBytes, options)
+  const downloadPromise = page.waitForEvent('download')
+  const format = options.format || 'png'
+  await page.getByRole('button', { name: `⬇ Convert to ${format.toUpperCase()}` }).click()
+  const download = await downloadPromise
+  return {
+    download,
+    bytes: await readFile(await download.path()),
+  }
+}
+
+test('downloads a single-page image directly at 72 and 300 DPI', async ({ page }) => {
   const input = await onePagePdf()
   for (const dpi of ['72', '300']) {
-    const zip = await convertAndReadZip(page, input, { dpi })
-    expect(Object.keys(zip.files).filter((name) => !zip.files[name].dir)).toEqual(['page-001.png'])
-    const image = await zip.file('page-001.png').async('nodebuffer')
+    const { download, bytes: image } = await convertAndReadImage(page, input, { dpi })
+    expect(download.suggestedFilename()).toBe('input-page-001.png')
     expect(image.readUInt32BE(16)).toBe(Number(dpi))
     expect(image.readUInt32BE(20)).toBe(Number(dpi))
   }
 })
 
 test('fills transparent page backgrounds white for JPEG output', async ({ page }) => {
-  const zip = await convertAndReadZip(page, await onePagePdf(), { format: 'jpeg', dpi: '150' })
-  expect(zip.file('page-001.jpg')).toBeTruthy()
-  const jpeg = await zip.file('page-001.jpg').async('base64')
+  const { download, bytes } = await convertAndReadImage(page, await onePagePdf(), { format: 'jpeg', dpi: '150' })
+  expect(download.suggestedFilename()).toBe('input-page-001.jpg')
+  const jpeg = bytes.toString('base64')
   const rendered = await page.evaluate(async (base64) => {
     const binary = atob(base64)
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0))
@@ -135,12 +147,12 @@ test('fills transparent page backgrounds white for JPEG output', async ({ page }
 })
 
 test('creates WebP files with the matching extension and encoding', async ({ page }) => {
-  const zip = await convertAndReadZip(page, await onePagePdf(), { format: 'webp' })
-  const image = await zip.file('page-001.webp').async('nodebuffer')
+  const { download, bytes: image } = await convertAndReadImage(page, await onePagePdf(), { format: 'webp' })
+  expect(download.suggestedFilename()).toBe('input-page-001.webp')
   expect(image.toString('ascii', 8, 12)).toBe('WEBP')
 })
 
-test('rejects encrypted and corrupt PDFs without creating a ZIP', async ({ page }) => {
+test('rejects encrypted and corrupt PDFs without downloading an image', async ({ page }) => {
   await page.goto('/local/pdf-to-image')
   await page.locator('#pdf-to-image-file').setInputFiles({
     name: 'protected.pdf',
@@ -194,32 +206,53 @@ test('rejects PDFs over 200 pages and files over 100 MB before rendering', async
   await expect(page.getByRole('alert')).toContainText('limit is 200 pages', { timeout: 30_000 })
 })
 
-test('preserves page order in the ZIP archive', async ({ page }) => {
+test('previews every multi-page image with individual, all-image, and ZIP downloads', async ({ page }) => {
   const document = await PDFDocument.create()
   const first = document.addPage([72, 72])
   first.drawRectangle({ x: 0, y: 0, width: 72, height: 72, color: rgb(1, 0, 0) })
   const second = document.addPage([72, 72])
   second.drawRectangle({ x: 0, y: 0, width: 72, height: 72, color: rgb(0, 0, 1) })
-  const zip = await convertAndReadZip(page, Buffer.from(await document.save()))
-  const filenames = Object.keys(zip.files).filter((name) => !zip.files[name].dir)
-  expect(filenames).toEqual(['page-001.png', 'page-002.png'])
-  const encoded = await Promise.all(filenames.map((filename) => zip.file(filename).async('base64')))
-  const colors = await page.evaluate(async (images) => Promise.all(images.map(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+  await startConversion(page, Buffer.from(await document.save()))
+  const previews = page.locator('.pdf-image-card img')
+  await expect(previews).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Download All Images' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download as ZIP' })).toBeVisible()
+  const colors = await previews.evaluateAll(async (images) => Promise.all(images.map(async (image) => {
+    const bitmap = await createImageBitmap(await (await fetch(image.src)).blob())
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
     const context = canvas.getContext('2d')
     context.drawImage(bitmap, 0, 0)
     return Array.from(context.getImageData(36, 36, 1, 1).data)
-  })), encoded)
+  })))
   expect(colors[0][0]).toBeGreaterThan(colors[0][2])
   expect(colors[1][2]).toBeGreaterThan(colors[1][0])
+
+  const individualDownloadPromise = page.waitForEvent('download')
+  await page.locator('.pdf-image-card').first().getByRole('button', { name: 'Download' }).click()
+  expect((await individualDownloadPromise).suggestedFilename()).toBe('input-page-001.png')
+
+  const firstDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download All Images' }).click()
+  const firstDownload = await firstDownloadPromise
+  const secondDownload = await page.waitForEvent('download')
+  expect([firstDownload.suggestedFilename(), secondDownload.suggestedFilename()]).toEqual([
+    'input-page-001.png', 'input-page-002.png',
+  ])
+
+  const zipDownloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download as ZIP' }).click()
+  const zipDownload = await zipDownloadPromise
+  const zip = await JSZip.loadAsync(await readFile(await zipDownload.path()))
+  expect(Object.keys(zip.files).filter((name) => !zip.files[name].dir)).toEqual([
+    'page-001.png',
+    'page-002.png',
+  ])
 })
 
 test('uses the main-thread canvas fallback when OffscreenCanvas is unavailable', async ({ page }) => {
   await page.addInitScript(() => { delete window.OffscreenCanvas })
-  const zip = await convertAndReadZip(page, await onePagePdf())
-  expect(zip.file('page-001.png')).toBeTruthy()
+  const { bytes } = await convertAndReadImage(page, await onePagePdf())
+  expect(bytes.readUInt32BE(16)).toBe(72)
 })
 
 test('reuses cached renderer assets while offline after the first conversion', async ({ page, context }) => {
@@ -230,9 +263,9 @@ test('reuses cached renderer assets while offline after the first conversion', a
     return true
   })
   await page.reload()
-  await convertAndReadZip(page, input)
+  await convertAndReadImage(page, input)
   await context.setOffline(true)
   await page.reload()
-  const zip = await convertAndReadZip(page, input)
-  expect(zip.file('page-001.png')).toBeTruthy()
+  const { bytes } = await convertAndReadImage(page, input)
+  expect(bytes.readUInt32BE(16)).toBe(72)
 })

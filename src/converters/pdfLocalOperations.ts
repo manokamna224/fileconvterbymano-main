@@ -249,7 +249,7 @@ export function runLocalPdfOperation(
       } else if (event.data.type === 'success') {
         const { blob } = event.data
         if (!(blob instanceof Blob) && !isBlobLike(blob)) {
-          finish(() => reject(new Error('The local PDF worker returned an invalid output. Your file was not uploaded; retry or use the API fallback.')))
+          finish(() => reject(new Error('The local PDF worker returned an invalid output. Your file was not uploaded; retry the operation.')))
           return
         }
         try {
@@ -258,7 +258,7 @@ export function runLocalPdfOperation(
             : new Blob([await blob.arrayBuffer()], { type: blob.type || 'application/octet-stream' })
           finish(() => resolve(output))
         } catch {
-          finish(() => reject(new Error('The local PDF worker output could not be read. Your file was not uploaded; retry or use the API fallback.')))
+          finish(() => reject(new Error('The local PDF worker output could not be read. Your file was not uploaded; retry the operation.')))
         }
       }
     }
@@ -266,12 +266,12 @@ export function runLocalPdfOperation(
     worker.onerror = (event) => {
       const message = event.message || 'unknown worker error'
       finish(() => reject(new Error(
-        `Local PDF processing failed: ${message}. Your file was not uploaded; try again or use the API tool.`,
+        `Local PDF processing failed: ${message}. Your file was not uploaded; try again.`,
       )))
     }
     worker.onmessageerror = () => {
       finish(() => reject(new Error(
-        'The local PDF worker returned an unreadable result. Your file was not uploaded; please retry.',
+        'The local PDF worker returned an unreadable result. Your file was not uploaded; please retry the operation.',
       )))
     }
 
@@ -279,7 +279,7 @@ export function runLocalPdfOperation(
       worker.postMessage({ file, operation, options })
     } catch {
       finish(() => reject(new Error(
-        'The PDF could not be sent to the local worker. Your file was not uploaded; try a smaller file.',
+        'The PDF could not be sent to the local worker. Your file was not uploaded; retry with a smaller file.',
       )))
     }
   })

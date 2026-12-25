@@ -7,8 +7,10 @@ function downloadBlob(blob: Blob, filename: string) {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 const OPERATIONS = [
@@ -394,7 +396,6 @@ export default function PdfTools() {
             || working
             || (operation === 'pdf-merge' && files.length < 2)
             || (operation === 'pdf-watermark' && !watermark.trim())
-            || (operation === 'pdf-watermark' && !Number.isFinite(Number(watermarkOpacity)))
             || (operation === 'pdf-page-numbers' && !Number.isFinite(Number(pageNumberStart)))
           }
           onClick={runTool}

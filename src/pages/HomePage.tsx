@@ -11,7 +11,6 @@ const DocxToImage = lazy(() => import('./local/DocxToImage'))
 const PptToPdf = lazy(() => import('./local/PptToPdf'))
 const PdfTools = lazy(() => import('./local/PdfTools'))
 const MoreConversions = lazy(() => import('./local/MoreConversions'))
-const PdfEditor = lazy(() => import('./editors/PdfEditor'))
 const PdfFormFiller = lazy(() => import('./local/PdfFormFiller'))
 const DocxEditor = lazy(() => import('./editors/DocxEditor'))
 
@@ -34,7 +33,6 @@ const SECTIONS = [
   { id: 'pdf-tools',     icon: '🧰', label: 'PDF Tools',      desc: 'Merge, split, reorder, rotate, extract images and text', color: '#673ab7', component: PdfTools },
   { id: 'pdf-form-filler', icon: '📝', label: 'PDF Form Filler', desc: 'Fill existing interactive PDF forms privately in your browser', color: '#3f51b5', component: PdfFormFiller },
   { id: 'more-conversions', icon: '🧩', label: 'More Conversions', desc: 'OCR, HTML, Markdown, spreadsheet, HEIC, and presentation tools', color: '#009688', component: MoreConversions },
-  { id: 'pdf-editor',    icon: '✏️', label: 'PDF Editor',    desc: 'Edit text, annotate, draw, sign PDFs',    color: '#2196f3', component: PdfEditor,  featured: true },
   { id: 'docx-editor',   icon: '📄', label: 'DOCX Editor',   desc: 'Full rich-text Word document editor',     color: '#4caf50', component: DocxEditor, featured: true },
 ]
 
@@ -44,7 +42,6 @@ const FAQS = [
   { q: 'What file formats are supported?',  a: 'Tools support PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC/HEIF/AVIF, and common image formats. Uploads are limited to 100 MB and PDF work is limited to 200 pages.' },
   { q: 'Does it work on mobile?',           a: 'Yes — the entire app is fully responsive and works on phones and tablets.' },
   { q: 'Does PDF-to-Word preserve every layout?', a: 'It reconstructs editable content, but complex layouts may need cleanup. Use the OCR conversion tools for scanned PDFs.' },
-  { q: 'Can I edit an existing PDF?',       a: 'Yes. Choose Edit text, then click a selectable text run to replace it. Text detection and replacement run locally in your browser. OCR scanned pages first; complex backgrounds or unavailable fonts may not match perfectly.' },
 ]
 
 export default function HomePage() {
@@ -196,7 +193,7 @@ export default function HomePage() {
       <section className="hp-section">
         <div className="hp-section-header">
           <h2>⭐ Featured Editors</h2>
-          <p>Document editing tools, including line-by-line PDF text replacement</p>
+          <p>Edit DOCX documents in your browser.</p>
         </div>
         <div className="hp-featured-grid">
           {SECTIONS.filter((s) => s.featured).map((s) => (
@@ -268,7 +265,7 @@ export default function HomePage() {
               {[
                 { icon: '🔒', title: '100% private',          body: 'Files never leave your device. All processing happens in your browser.' },
                 { icon: '⚡', title: 'No sign-up needed',     body: 'No account, no login, no waiting. Every tool is available instantly.' },
-                { icon: '📝', title: 'Document editors',      body: 'PDF text replacement, annotations, drawing, signing, and DOCX editing all run locally.' },
+                { icon: '📝', title: 'Document editor',       body: 'Edit and export DOCX documents directly in your browser.' },
                 { icon: '🆓', title: 'Free forever',          body: 'Core tools are and always will be free. No paywalls, no watermarks.' },
               ].map((p) => (
                 <div key={p.title} className="hp-about-point">

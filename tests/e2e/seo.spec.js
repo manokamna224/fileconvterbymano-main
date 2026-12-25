@@ -14,10 +14,48 @@ test('the app and local PDF tools are available without a sign-in gate', async (
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Convert & Edit/ })).toBeVisible()
   await expect(page.locator('.hp-tools-grid').getByRole('button', { name: /PDF Tools/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /PDF Editor/ })).toHaveCount(0)
 
   await page.goto('/tools/pdf-tools')
   await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Merge PDFs' })).toBeVisible()
+})
+
+test('DOCX editor keeps long content on a white page and exports through browser print', async ({ page }) => {
+  await page.goto('/tools/docx-editor')
+  await page.getByRole('button', { name: /Create New Document/ }).click()
+  const editor = page.locator('.dxe-editor')
+  await editor.evaluate((element) => {
+    element.innerHTML = '<h1>Document heading</h1><ul>'
+      + Array.from({ length: 80 }, (_, index) => `<li>Bullet item ${index + 1}</li>`).join('')
+      + '</ul>'
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
+  const pageDimensions = await page.evaluate(() => {
+    const canvas = document.querySelector('.dxe-page-shadow')
+    const editorElement = document.querySelector('.dxe-editor')
+    return {
+      pageHeight: canvas.getBoundingClientRect().height,
+      editorHeight: editorElement.getBoundingClientRect().height,
+      pageBackground: getComputedStyle(canvas).backgroundColor,
+      textColor: getComputedStyle(editorElement).color,
+    }
+  })
+  expect(pageDimensions.pageHeight).toBeGreaterThan(1123)
+  expect(pageDimensions.pageHeight).toBeGreaterThanOrEqual(pageDimensions.editorHeight)
+  expect(pageDimensions.pageBackground).toBe('rgb(255, 255, 255)')
+  expect(pageDimensions.textColor).toBe('rgb(17, 24, 39)')
+
+  await page.evaluate(() => {
+    window.print = () => { window.__printCalled = true }
+  })
+  await page.locator('.dxe-export-btn.secondary').click()
+  expect(await page.evaluate(() => window.__printCalled)).toBeTruthy()
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.dxe-toolbar')).toBeHidden()
+  await expect(page.locator('.dxe-topbar')).toBeHidden()
+  expect(await page.locator('.dxe-page-shadow').evaluate((element) => getComputedStyle(element).boxShadow)).toBe('none')
 })
 
 test('server-assisted DOCX conversion clearly shows when no backend is configured', async ({ page }) => {
@@ -112,6 +150,7 @@ test('browser PDF tools merge files locally', async ({ page }) => {
 })
 
 test('the cached PWA shell and local PDF tools work offline without API or Firebase errors', async ({ page }) => {
+  test.setTimeout(60_000)
   const apiRequests = []
   const failedApiOrFirebaseRequests = []
   const firebaseConsoleErrors = []

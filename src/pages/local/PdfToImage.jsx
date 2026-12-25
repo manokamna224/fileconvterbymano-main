@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { saveAs } from 'file-saver'
+import JSZip from 'jszip'
 import { renderPdfToImages } from '../../converters/pdfToImages.mjs'
+import './PdfToImage.css'
 
 export default function PdfToImage() {
   const [file, setFile] = useState(null)
@@ -11,13 +13,20 @@ export default function PdfToImage() {
   const [dpi, setDpi] = useState('150')
   const [progress, setProgress] = useState('')
   const [error, setError] = useState('')
+  const [images, setImages] = useState([])
+  const [packagingZip, setPackagingZip] = useState(false)
   const inputRef = useRef(null)
   const abortControllerRef = useRef(null)
+
+  useEffect(() => () => {
+    images.forEach((image) => URL.revokeObjectURL(image.url))
+  }, [images])
 
   function pickFile(incoming) {
     if (converting) return
     const selected = Array.from(incoming)[0]
     if (!selected) return
+    setImages([])
     setFile(selected)
     setDone(false)
     setError('')
@@ -31,13 +40,20 @@ export default function PdfToImage() {
     setDone(false)
     setError('')
     try {
-      const archive = await renderPdfToImages(file, {
+      const renderedImages = await renderPdfToImages(file, {
         format,
         dpi,
         signal: controller.signal,
         onProgress: setProgress,
       })
-      saveAs(archive, file.name.replace(/\.pdf$/i, '') + '-images.zip')
+      const baseName = file.name.replace(/\.pdf$/i, '')
+      const pageImages = renderedImages.map((image) => ({
+        ...image,
+        url: URL.createObjectURL(image.blob),
+        downloadName: `${baseName}-${image.filename}`,
+      }))
+      setImages(pageImages)
+      if (pageImages.length === 1) saveAs(pageImages[0].blob, pageImages[0].downloadName)
       setDone(true)
     } catch (conversionError) {
       console.error('[converter:pdf-to-images]', conversionError)
@@ -55,9 +71,32 @@ export default function PdfToImage() {
 
   function clearFile() {
     if (converting) return
+    setImages([])
     setFile(null)
     setDone(false)
     setError('')
+  }
+
+  function downloadAllImages() {
+    images.forEach((image, index) => {
+      window.setTimeout(() => saveAs(image.blob, image.downloadName), index * 250)
+    })
+  }
+
+  async function downloadZip() {
+    setPackagingZip(true)
+    setError('')
+    try {
+      const archive = new JSZip()
+      images.forEach((image) => archive.file(image.filename, image.blob))
+      const blob = await archive.generateAsync({ type: 'blob', compression: 'STORE' })
+      saveAs(blob, file.name.replace(/\.pdf$/i, '') + '-images.zip')
+    } catch (zipError) {
+      console.error('[converter:pdf-to-images-zip]', zipError)
+      setError(zipError instanceof Error ? zipError.message : 'The image ZIP could not be created.')
+    } finally {
+      setPackagingZip(false)
+    }
   }
 
   return (
@@ -158,7 +197,32 @@ export default function PdfToImage() {
           </button>
         </div>
 
-        {done && <p className="cv-success" role="status">✅ PDF pages downloaded as a ZIP in page order.</p>}
+        {done && images.length === 1 && (
+          <p className="cv-success" role="status">✅ Image downloaded. Your PDF was processed locally.</p>
+        )}
+        {done && images.length > 1 && (
+          <section className="pdf-image-results" aria-label="Converted PDF page images">
+            <div className="pdf-image-results-actions">
+              <button type="button" className="cv-btn-convert" onClick={downloadAllImages}>
+                Download All Images
+              </button>
+              <button type="button" className="cv-btn-clear" disabled={packagingZip} onClick={downloadZip}>
+                {packagingZip ? 'Creating ZIP…' : 'Download as ZIP'}
+              </button>
+            </div>
+            <div className="pdf-image-grid">
+              {images.map((image, index) => (
+                <article className="pdf-image-card" key={image.filename}>
+                  <img src={image.url} alt={`Converted page ${index + 1}`} />
+                  <p>{image.filename}</p>
+                  <button type="button" className="cv-btn-clear" onClick={() => saveAs(image.blob, image.downloadName)}>
+                    Download
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   )

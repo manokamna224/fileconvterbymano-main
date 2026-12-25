@@ -84,20 +84,29 @@
 /* Editor area */
 .dxe-editor-wrap {
   flex: 1; overflow-y: auto; background: #1a1a24;
-  display: flex; justify-content: center; padding: 32px 24px;
+  display: flex; align-items: flex-start; justify-content: center; padding: 32px 24px;
 }
 
 .dxe-page-shadow {
-  width: 794px; min-height: 1123px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 210mm;
+  min-height: 297mm;
+  height: auto;
+  overflow: visible;
   background: #ffffff;
   box-shadow: 0 4px 32px rgba(0,0,0,0.5);
   border-radius: 2px;
 }
 
 .dxe-editor {
-  min-height: 1123px; padding: 72px 80px;
+  box-sizing: border-box;
+  min-height: 297mm;
+  height: auto;
+  overflow: visible;
+  padding: 24mm;
   outline: none; font-family: 'Times New Roman', serif;
-  font-size: 12pt; line-height: 1.7; color: #111;
+  font-size: 12pt; line-height: 1.7; color: #111827;
   word-break: break-word;
 }
 
@@ -116,10 +125,61 @@
 .dxe-editor blockquote { border-left: 3px solid #6c63ff; padding-left: 16px; margin: 0.5em 0; color: #555; }
 
 @media (max-width: 900px) {
-  .dxe-page-shadow { width: 100%; min-height: auto; }
+  .dxe-page-shadow { width: 100%; }
   .dxe-editor { padding: 32px 24px; }
 }
 
 @media (max-width: 700px) {
   .dxe-topbar-center { order: 1; width: 100%; }
+}
+
+@page {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  html, body, #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .dxe-root {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  .dxe-topbar, .dxe-toolbar {
+    display: none !important;
+  }
+
+  .dxe-editor-wrap {
+    display: block;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .dxe-page-shadow {
+    width: auto;
+    min-height: 297mm;
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff;
+  }
+
+  .dxe-editor {
+    min-height: 297mm;
+    overflow: visible;
+    color: #111827;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

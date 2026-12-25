@@ -6,7 +6,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 const MAX_PAGES = 200
 const MAX_PAGE_PIXELS = 40_000_000
-const MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+const MAX_RENDERED_BYTES = 256 * 1024 * 1024
 const MIME_TYPES = {
   jpeg: 'image/jpeg',
   png: 'image/png',
@@ -68,8 +68,7 @@ async function renderOnMainThread(buffer, format, dpi, onProgress, signal) {
     if (!pageCount) throw new Error('This PDF contains no pages.')
     if (pageCount > MAX_PAGES) throw new Error(`This PDF has ${pageCount} pages. The limit is ${MAX_PAGES} pages.`)
 
-    const zip = (await import('jszip')).default
-    const archive = new zip()
+    const images = []
     let totalBytes = 0
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
       throwIfAborted(signal)
@@ -112,11 +111,14 @@ async function renderOnMainThread(buffer, format, dpi, onProgress, signal) {
           throw new Error(`${format.toUpperCase()} encoding is not supported by this browser. Choose another image format.`)
         }
         totalBytes += imageBlob.size
-        if (totalBytes > MAX_ARCHIVE_BYTES) {
-          throw new Error('The rendered images exceed the safe 256 MB ZIP limit. Choose a lower DPI or split the PDF.')
+        if (totalBytes > MAX_RENDERED_BYTES) {
+          throw new Error('The rendered images exceed the safe 256 MB browser limit. Choose a lower DPI or split the PDF.')
         }
         const extension = format === 'jpeg' ? 'jpg' : format
-        archive.file(`page-${String(pageNumber).padStart(3, '0')}.${extension}`, imageBlob)
+        images.push({
+          filename: `page-${String(pageNumber).padStart(3, '0')}.${extension}`,
+          blob: imageBlob,
+        })
       } catch (error) {
         if (signal?.aborted) throw abortError()
         throw normalizePdfError(error)
@@ -132,7 +134,7 @@ async function renderOnMainThread(buffer, format, dpi, onProgress, signal) {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
     throwIfAborted(signal)
-    return await archive.generateAsync({ type: 'blob', compression: 'STORE' })
+    return images
   } catch (error) {
     throw normalizePdfError(error)
   } finally {

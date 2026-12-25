@@ -19,6 +19,13 @@ export default function DocxEditor() {
   const inputRef = useRef(null)
   const fileInputRef = useRef(null)
 
+  const fitEditorToContent = useCallback(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    editor.style.height = 'auto'
+    editor.style.height = `${Math.max(PAGE_HEIGHT, editor.scrollHeight)}px`
+  }, [])
+
   const updatePageInfo = useCallback(() => {
     const editor = editorRef.current
     const wrap = editorWrapRef.current
@@ -84,7 +91,10 @@ export default function DocxEditor() {
     const result = await mammoth.convertToHtml({ arrayBuffer: buf })
     if (editorRef.current) {
       editorRef.current.innerHTML = result.value || '<p>Empty document</p>'
-      requestAnimationFrame(updatePageInfo)
+      requestAnimationFrame(() => {
+        fitEditorToContent()
+        updatePageInfo()
+      })
     }
   }
 
@@ -100,7 +110,10 @@ export default function DocxEditor() {
     setTotalPages(1)
     if (editorRef.current) {
       editorRef.current.innerHTML = '<p><br></p>'
-      requestAnimationFrame(updatePageInfo)
+      requestAnimationFrame(() => {
+        fitEditorToContent()
+        updatePageInfo()
+      })
     }
   }
 
@@ -250,29 +263,13 @@ export default function DocxEditor() {
   }
 
   // ── Export as PDF ──
-  async function exportPdf() {
-    setSaving(true)
-    try {
-      const { jsPDF } = await import('jspdf')
-      const content = editorRef.current?.innerText || ''
-      const pdf = new jsPDF({ unit: 'pt', format: 'a4' })
-      const W = pdf.internal.pageSize.getWidth()
-      const H = pdf.internal.pageSize.getHeight()
-      const margin = 50
-      pdf.setFontSize(12)
-      pdf.setFont('helvetica')
-      const lines = pdf.splitTextToSize(content, W - margin * 2)
-      let y = margin + 20
-      for (const line of lines) {
-        if (y + 16 > H - margin) { pdf.addPage(); y = margin + 20 }
-        pdf.text(line, margin, y); y += 18
-      }
-      pdf.save((file?.name || 'document').replace(/\.docx$/i, '') + '.pdf')
-    } catch (e) {
-      alert('Export failed: ' + e.message)
-    } finally {
-      setSaving(false)
-    }
+  function exportPdf() {
+    const previousTitle = document.title
+    document.title = (file?.name || 'document').replace(/\.docx$/i, '')
+    window.addEventListener('afterprint', () => {
+      document.title = previousTitle
+    }, { once: true })
+    window.print()
   }
 
   if (!file) {
@@ -425,6 +422,7 @@ export default function DocxEditor() {
             onKeyUp={updateFmt}
             onMouseUp={updateFmt}
             onInput={() => {
+              fitEditorToContent()
               updateFmt()
               updatePageInfo()
             }}

@@ -114,10 +114,13 @@ async function addWatermark(bytes, options) {
   try {
     font.encodeText(text)
   } catch {
-    throw new Error('This watermark contains characters the built-in PDF font cannot encode (such as Hindi). Unicode fonts are not embedded; use ASCII text or another PDF tool.')
+    throw new Error('This watermark contains characters the built-in PDF font cannot encode (such as Hindi). Unicode fonts are not embedded; use supported Western text.')
   }
   const requestedFontSize = Math.max(6, Math.min(144, Number(options.watermarkFontSize) || 48))
-  const opacity = Math.max(0, Math.min(1, Number(options.watermarkOpacity) || 0))
+  const opacity = Number(options.watermarkOpacity)
+  if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+    throw new Error('Enter a watermark opacity between 0 and 1.')
+  }
   const angle = Number(options.watermarkRotation) || 0
   const diagonal = Boolean(options.watermarkDiagonal)
   const color = parseHexColor(options.watermarkColor)
