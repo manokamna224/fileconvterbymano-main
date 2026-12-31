@@ -582,12 +582,14 @@ body {
   text-transform: uppercase; color: var(--muted2); margin-bottom: 14px;
 }
 .hp-footer-col ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-.hp-footer-col ul li button {
+.hp-footer-col ul li button,
+.hp-footer-col ul li a {
   background: none; border: none; cursor: pointer;
   color: #6060a0; font-size: 0.87rem; padding: 0;
-  transition: color 0.15s; text-align: left;
+  transition: color 0.15s; text-align: left; text-decoration: none;
 }
-.hp-footer-col ul li button:hover { color: #ccc; }
+.hp-footer-col ul li button:hover,
+.hp-footer-col ul li a:hover { color: #ccc; }
 
 /* Bottom bar */
 .hp-footer-bottom {

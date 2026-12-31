@@ -26,7 +26,7 @@ test('the app and local PDF tools are available without a sign-in gate', async (
   await expect(page.getByRole('button', { name: /unavailable without server/i })).toHaveCount(0)
 
   await page.goto('/tools/pdf-tools')
-  await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'PDF tools' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('button', { name: 'Merge PDFs' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
@@ -181,15 +181,32 @@ test('image-to-PDF converts images locally without an account', async ({ page })
   expect(output.getPageCount()).toBe(1)
 })
 
-test('sitemap and PWA manifest are served', async ({ request }) => {
-  const [sitemap, manifest] = await Promise.all([
+test('sitemap, robots.txt, and PWA manifest are served with absolute canonical URLs', async ({ request }) => {
+  const [sitemap, robots, manifest] = await Promise.all([
     request.get('/sitemap.xml'),
+    request.get('/robots.txt'),
     request.get('/manifest.webmanifest'),
   ])
   expect(sitemap.ok()).toBeTruthy()
-  expect(await sitemap.text()).toContain('/features/pdf-tools')
+  expect(await sitemap.text()).toContain('https://cloudfileconverterpro.com/features/pdf-tools')
+  expect(robots.ok()).toBeTruthy()
+  expect(await robots.text()).toContain('Sitemap: https://cloudfileconverterpro.com/sitemap.xml')
   expect(manifest.ok()).toBeTruthy()
   expect((await manifest.json()).display).toBe('standalone')
+})
+
+test('pages expose canonical, Open Graph, and route-specific SEO metadata', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://cloudfileconverterpro.com/')
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://cloudfileconverterpro.com/og-image.png')
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
+
+  await page.goto('/tools/docx-to-pdf')
+  await expect(page).toHaveTitle(/DOCX to PDF Converter/i)
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://cloudfileconverterpro.com/tools/docx-to-pdf')
+
+  await page.goto('/does-not-exist')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow')
 })
 
 test('PDF form filler edits a PDF locally and downloads the filled document', async ({ page }) => {

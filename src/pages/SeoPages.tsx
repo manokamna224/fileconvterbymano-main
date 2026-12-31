@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { applyPageSeo, SITE_URL } from '../lib/seo'
 
 const FEATURES = {
   'pdf-tools': {
@@ -53,27 +54,78 @@ function isFeatureSlug(slug: string | undefined): slug is keyof typeof FEATURES 
 export default function SeoPages({ page }: { page: PageKind }) {
   const { slug } = useParams()
   const feature = page === 'feature' && isFeatureSlug(slug) ? FEATURES[slug] : null
+  const isNotFound = page === 'not-found' || (page === 'feature' && !feature)
   const meta = feature
     ? { title: `${feature.title} | FileConvert PRO`, description: feature.description }
-    : page === 'feature' ? PAGE_META['not-found'] : PAGE_META[page]
+    : page === 'feature' || page === 'not-found' ? PAGE_META['not-found'] : PAGE_META[page]
+  const path = feature && slug
+    ? `/features/${slug}`
+    : page === 'about'
+      ? '/about'
+      : page === 'faq'
+        ? '/faq'
+        : '/'
 
   useEffect(() => {
-    document.title = meta.title
-    let descriptionTag = document.querySelector('meta[name="description"]')
-    if (!descriptionTag) {
-      descriptionTag = document.createElement('meta')
-      descriptionTag.setAttribute('name', 'description')
-      document.head.appendChild(descriptionTag)
-    }
-    descriptionTag.setAttribute('content', meta.description)
-    let canonical = document.querySelector('link[rel="canonical"]')
-    if (!canonical) {
-      canonical = document.createElement('link')
-      canonical.setAttribute('rel', 'canonical')
-      document.head.appendChild(canonical)
-    }
-    canonical.setAttribute('href', window.location.href)
-  }, [meta.title, meta.description])
+    const jsonLd = feature && slug
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+            { '@type': 'ListItem', position: 2, name: feature.title, item: `${SITE_URL}/features/${slug}` },
+          ],
+        }
+      : page === 'faq'
+        ? {
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: [
+              {
+                '@type': 'Question',
+                name: 'What formats are supported?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC-family formats, and common images.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Where are my files processed?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: '100% browser-local conversions and PDF tools stay on your device. Office-to-PDF, PDF-to-DOCX, PDF table extraction, and selected advanced PDF modes use the optional API when configured and reachable.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Does OCR work on scanned documents?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Image and PDF OCR run locally in English and Hindi. OCR-assisted PDF-to-DOCX uses the configured conversion API.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Can I use the app offline?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Browser-local tools work offline after the app shell and required assets have been cached.',
+                },
+              },
+            ],
+          }
+        : undefined
+
+    return applyPageSeo({
+      title: meta.title,
+      description: meta.description,
+      path,
+      noindex: isNotFound,
+      ogType: feature ? 'article' : 'website',
+      jsonLd,
+    })
+  }, [meta.title, meta.description, path, isNotFound, feature, slug, page])
 
   return (
     <main className="seo-page">

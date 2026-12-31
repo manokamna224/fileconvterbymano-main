@@ -20,11 +20,12 @@
   "include": [
     "src/App.tsx",
     "src/main.tsx",
+    "src/lib/seo.ts",
     "src/pages/HomePage.tsx",
     "src/pages/SeoPages.tsx",
-    "src/converters/PdfFormFiller.tsx",
-    "src/converters/PdfTools.tsx",
-    "src/converters/MoreConversions.tsx",
-    "vite.config.js"
+    "src/pages/local/PdfFormFiller.tsx",
+    "src/pages/local/PdfTools.tsx",
+    "src/pages/local/MoreConversions.tsx",
+    "vite.config.mjs"
   ]
 }

@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>/</loc></url>
-  <url><loc>/about</loc></url>
-  <url><loc>/faq</loc></url>
-  <url><loc>/features/pdf-tools</loc></url>
-  <url><loc>/features/document-converter</loc></url>
-  <url><loc>/features/image-converter</loc></url>
-  <url><loc>/features/ocr</loc></url>
-  <url><loc>/features/pdf-forms</loc></url>
+  <url><loc>https://cloudfileconverterpro.com/</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/about</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/faq</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/features/pdf-tools</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/features/document-converter</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/features/image-converter</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/features/ocr</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/features/pdf-forms</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/image-to-pdf</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/pdf-to-image</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/docx-to-pdf</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/pdf-tools</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/pdf-form-filler</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/more-conversions</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/tools/docx-editor</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/local/pdf-tools</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/local/pdf-form-filler</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/local/pdf-to-image</loc><lastmod>2026-12-31</lastmod></url>
+  <url><loc>https://cloudfileconverterpro.com/local/ocr</loc><lastmod>2026-12-31</lastmod></url>
 </urlset>

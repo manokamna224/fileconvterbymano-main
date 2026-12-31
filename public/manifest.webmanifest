@@ -1,7 +1,7 @@
 {
   "name": "FileConvert PRO",
   "short_name": "FileConvert",
-  "description": "Convert, edit, and organize your files.",
+  "description": "Free browser-based PDF tools, DOCX editor, image converter, spreadsheet converter, and OCR — private and offline-ready.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,6 +13,11 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
     }
   ]
 }

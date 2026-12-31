@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { CSSProperties } from 'react'
 import { useApiAvailability } from '../lib/apiAvailability'
+import { applyPageSeo } from '../lib/seo'
 import './HomePage.css'
 
 const ImageToPdf = lazy(() => import('./local/ImageToPdf'))
@@ -39,6 +40,42 @@ const SECTIONS = [
 
 const API_ONLY_TOOL_IDS = new Set(['pdf-to-docx', 'docx-to-image', 'ppt-to-pdf'])
 
+const HOME_SEO = {
+  title: 'FileConvert PRO — Free Browser-Based File Converter & PDF Tools',
+  description: 'Convert and edit PDF, Word (DOCX), image, HEIC, CSV/XLSX/JSON, and scanned OCR files privately in your browser. Free, offline-ready, no uploads or sign-up.',
+}
+
+const TOOL_SEO: Record<string, { title: string; description: string }> = {
+  'image-to-pdf': {
+    title: 'Image to PDF Converter — Free & Private | FileConvert PRO',
+    description: 'Convert JPG, PNG, WEBP, BMP, and GIF images to PDF directly in your browser. No uploads, no watermarks, and no account required.',
+  },
+  'pdf-to-image': {
+    title: 'PDF to Image Converter (JPG, PNG, WEBP) | FileConvert PRO',
+    description: 'Render PDF pages into high-resolution JPG, PNG, or WEBP images up to 300 DPI directly in your browser with single or ZIP downloads.',
+  },
+  'docx-to-pdf': {
+    title: 'DOCX to PDF Converter — Free Browser Tool | FileConvert PRO',
+    description: 'Preview and convert Microsoft Word (.docx) files to PDF privately in your browser without uploading documents to a server.',
+  },
+  'pdf-tools': {
+    title: 'Free PDF Tools — Merge, Split, Rotate & Watermark | FileConvert PRO',
+    description: 'Merge, split, reorder, rotate, watermark, add page numbers, and extract text or images from PDFs privately in your browser.',
+  },
+  'pdf-form-filler': {
+    title: 'PDF Form Filler — Fill PDF Forms Locally | FileConvert PRO',
+    description: 'Fill interactive PDF form fields (text, checkboxes, dropdowns) right in your browser and download the completed PDF privately.',
+  },
+  'more-conversions': {
+    title: 'OCR, Spreadsheet & HEIC Converter Tools | FileConvert PRO',
+    description: 'Run English and Hindi OCR, convert CSV/XLSX/JSON spreadsheets, transform HEIC/HEIF/AVIF to JPG, and convert PDF to image-based PPTX locally.',
+  },
+  'docx-editor': {
+    title: 'Free Online DOCX Editor — Rich Text Word Editor | FileConvert PRO',
+    description: 'Create, edit, format, and print or export Word documents directly in your browser with no sign-up required.',
+  },
+}
+
 const FAQS = [
   { q: 'Where are files processed?',        a: 'Everything runs in your browser. No files are uploaded to any server. All conversion, editing, and OCR happens locally on your device.' },
   { q: 'Do I need to create an account?',   a: 'No. There is no account, login, or sign-up. All tools work immediately without any registration.' },
@@ -57,6 +94,31 @@ export default function HomePage() {
   const [theme, setTheme] = useState(() => localStorage.getItem('fileconvert-theme') || 'dark')
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const { apiAvailable } = useApiAvailability()
+
+  useEffect(() => {
+    const seo = activeSection ? TOOL_SEO[activeSection] : undefined
+    if (activeSection && seo) {
+      return applyPageSeo({
+        title: seo.title,
+        description: seo.description,
+        path: `/tools/${activeSection}`,
+      })
+    }
+    if (activeSection) {
+      const matched = SECTIONS.find((section) => section.id === activeSection)
+      return applyPageSeo({
+        title: matched ? `${matched.label} | FileConvert PRO` : 'Tool not found | FileConvert PRO',
+        description: matched ? matched.desc : HOME_SEO.description,
+        path: matched ? `/tools/${matched.id}` : '/',
+        noindex: !matched || API_ONLY_TOOL_IDS.has(matched.id),
+      })
+    }
+    return applyPageSeo({
+      title: HOME_SEO.title,
+      description: HOME_SEO.description,
+      path: '/',
+    })
+  }, [activeSection])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -399,11 +461,19 @@ export default function HomePage() {
                 <li key={s.id}><button onClick={() => openSection(s.id)}>{s.label}</button></li>
               ))}
             </ul>
+            <h4 style={{ marginTop: 20 }}>Guides</h4>
+            <ul>
+              <li><Link to="/features/pdf-tools">PDF tools guide</Link></li>
+              <li><Link to="/features/document-converter">Document converter</Link></li>
+              <li><Link to="/features/image-converter">Image converter</Link></li>
+              <li><Link to="/features/ocr">OCR &amp; searchable PDFs</Link></li>
+              <li><Link to="/features/pdf-forms">PDF form filler</Link></li>
+            </ul>
             <h4 style={{ marginTop: 20 }}>Navigate</h4>
             <ul>
               <li><button onClick={() => scrollTo('top')}>Home</button></li>
-              <li><button onClick={() => scrollTo('about')}>About</button></li>
-              <li><button onClick={() => scrollTo('faq')}>FAQ</button></li>
+              <li><Link to="/about">About</Link></li>
+              <li><Link to="/faq">FAQ</Link></li>
             </ul>
           </div>
         </div>
