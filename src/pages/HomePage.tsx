@@ -670,7 +670,7 @@ export default function HomePage() {
               document edit happens on your device — nothing is ever sent to a server.
             </p>
             <p>
-              No account required, no data collected. Open the app, pick a tool, and get your file.
+              No account required, and your files stay private. Open the app, pick a tool, and get your file. Anonymous site analytics help improve the app.
             </p>
             <div className="hp-about-points">
               {[
