@@ -982,6 +982,30 @@ body {
 }
 .hp-footer-col ul li button:hover,
 .hp-footer-col ul li a:hover { color: var(--text-strong); }
+.hp-launch-badge-row {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 16px 24px 20px;
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid var(--border);
+}
+.hp-launch-badge {
+  display: inline-flex;
+  line-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.hp-launch-badge:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.28);
+}
+.hp-launch-badge img {
+  max-width: 100%;
+  height: auto;
+}
+
 .hp-footer-bottom {
   max-width: 1140px; margin: 0 auto;
   display: flex; align-items: center; justify-content: space-between;

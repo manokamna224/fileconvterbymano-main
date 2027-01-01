@@ -848,6 +848,22 @@ export default function HomePage() {
           </a>
         </div>
 
+        <div className="hp-launch-badge-row">
+          <a
+            href="https://websitelaunches.com/site/cloudfileconverterpro.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hp-launch-badge"
+          >
+            <img
+              src="https://websitelaunches.com/badge/cloudfileconverterpro.com.svg"
+              alt="Established online - Public launch record"
+              width={255}
+              height={55}
+            />
+          </a>
+        </div>
+
         <div className="hp-footer-bottom">
           <span>© {new Date().getFullYear()} FileConvert PRO · Built by <strong>Manokamna</strong></span>
           <span className="hp-footer-bottom-right">Made with ❤️ · React &amp; pdf-lib</span>
