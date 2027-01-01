@@ -33,6 +33,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
@@ -90,6 +91,43 @@
               "@type": "Person",
               "name": "Manokamna"
             }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Where are files processed?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Everything runs in your browser. No files are uploaded to any server. All conversion, editing, and OCR happens locally on your device."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need to create an account?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. There is no account, login, or sign-up. All tools work immediately without any registration."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What file formats are supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Tools support PDF, DOCX, PPT/PPTX, HTML, Markdown, text, RTF, ODT, CSV, XLSX, JSON, HEIC/HEIF/AVIF, and common image formats. Uploads are limited to 100 MB and PDF work is limited to 200 pages."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does it work on mobile?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes — the entire app is fully responsive and works on phones and tablets."
+                }
+              }
+            ]
           }
         ]
       }
