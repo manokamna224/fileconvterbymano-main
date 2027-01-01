@@ -158,21 +158,6 @@ export default function SeoPages({ page }: { page: PageKind }) {
           <h1>File conversion built for practical work</h1>
           <p className="seo-lead">FileConvert PRO brings PDF, document, image, spreadsheet, presentation, and OCR tools together in one web app.</p>
           <p>Browser-local tools work without a backend, including offline after their required assets are cached. Optional server-assisted conversions require a reachable API; files sent to it are handled by that service operator, so use an endpoint you trust.</p>
-          <p>
-            <a
-              href="https://websitelaunches.com/site/cloudfileconverterpro.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hp-launch-badge"
-            >
-              <img
-                src="https://websitelaunches.com/badge/cloudfileconverterpro.com.svg"
-                alt="Established online - Public launch record"
-                width={255}
-                height={55}
-              />
-            </a>
-          </p>
           <Link className="seo-cta" to="/features/pdf-tools">Explore PDF tools</Link>
         </article>
       ) : page === 'faq' ? (
